@@ -1,0 +1,38 @@
+# KiCad autosave, lock and backup files
+_autosave-*
+\#auto_saved_files#
+~*.lck
+*.lck
+*-backups/
+*.bak
+*.kicad_sch-bak
+*.kicad_pcb-bak
+*-save.kicad_pcb
+*-save.pro
+
+# KiCad local/per-user state
+*.kicad_prl
+fp-info-cache
+.history/
+
+# Generated outputs
+gerber/
+gerbers/
+production/
+*.zip
+*.gbr
+*.drl
+*-bom.csv
+*-pos.csv
+*.xml
+*.net
+*-rescue.kicad_sym
+
+# Tooling
+.venv/
+__pycache__/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*~

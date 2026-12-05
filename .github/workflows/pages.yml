@@ -1,0 +1,59 @@
+name: Publish schematic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "electronics/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: INTI-CMNB/KiBot@v2_k10
+        with:
+          config: electronics/kibot.yaml
+          dir: site
+          schema: electronics/ampisu.kicad_sch
+
+      - name: Create index page
+        run: |
+          sudo chown -R "$(id -u)" site
+          cat > site/index.html <<'HTML'
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Ampisu</title>
+          <h1>Ampisu</h1>
+          <ul>
+            <li><a href="ampisu-schematic.pdf">Schematic (PDF)</a></li>
+          </ul>
+          HTML
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

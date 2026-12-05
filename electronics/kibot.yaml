@@ -1,0 +1,10 @@
+kibot:
+  version: 1
+
+outputs:
+  - name: schematic_pdf
+    comment: Schematic in PDF format
+    type: pdf_sch_print
+    dir: .
+    options:
+      output: ampisu-schematic.%x
