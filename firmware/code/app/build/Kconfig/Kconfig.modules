@@ -1,0 +1,27 @@
+menu "firmware (/home/kai/workspace/tmp/portsupply/firmware/firmware)"
+osource "/home/kai/workspace/tmp/portsupply/firmware/firmware/Kconfig"
+config ZEPHYR_FIRMWARE_MODULE
+	bool
+	default y
+endmenu
+menu "cmsis_6 (/home/kai/workspace/tmp/portsupply/firmware/modules/hal/cmsis_6)"
+osource "$(ZEPHYR_CMSIS_6_KCONFIG)"
+config ZEPHYR_CMSIS_6_MODULE
+	bool
+	default y
+endmenu
+menu "hal_nordic (/home/kai/workspace/tmp/portsupply/firmware/modules/hal/nordic)"
+osource "$(ZEPHYR_HAL_NORDIC_KCONFIG)"
+config ZEPHYR_HAL_NORDIC_MODULE
+	bool
+	default y
+
+config ZEPHYR_HAL_NORDIC_MODULE_BLOBS
+	bool
+endmenu
+menu "hal_rpi_pico (/home/kai/workspace/tmp/portsupply/firmware/modules/hal/rpi_pico)"
+osource "$(ZEPHYR_HAL_RPI_PICO_KCONFIG)"
+config ZEPHYR_HAL_RPI_PICO_MODULE
+	bool
+	default y
+endmenu

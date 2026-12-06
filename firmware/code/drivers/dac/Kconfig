@@ -1,0 +1,9 @@
+# Copyright (c) 2021 Nordic Semiconductor ASA
+# SPDX-License-Identifier: Apache-2.0
+
+if DAC
+
+rsource "dac43701/Kconfig"
+rsource "mcp47cvd22/Kconfig"
+
+endif # SENSOR

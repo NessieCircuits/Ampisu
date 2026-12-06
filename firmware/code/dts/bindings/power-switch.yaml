@@ -1,0 +1,8 @@
+description: GPIO for switching on/off power
+compatible: "power-switch"
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: |
+      The GPIO

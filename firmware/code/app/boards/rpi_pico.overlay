@@ -1,0 +1,201 @@
+#include <zephyr/dt-bindings/pinctrl/rpi-pico-rp2040-pinctrl.h>
+#include <zephyr/dt-bindings/i2c/i2c.h>
+#include <zephyr/dt-bindings/led/led.h>
+
+/ {
+    chosen {
+        zephyr,console = &cdc_acm_uart0;
+    };
+
+	power_switches {
+		compatible = "gpio-leds";
+		switch_power: switch_power {
+			gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+			label = "Power enable pin";
+		};
+		switch_channel0: switch_channel0 {
+			gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+			label = "Flyback1 enable pin";
+		};
+		switch_channel1: switch_channel1 {
+			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+			label = "Flyback2 enable pin";
+		};
+		switch_aux: switch_aux {
+			gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+			label = "Aux DC/DC enable pin";
+		};
+	};
+
+	debug_gpio: debug_gpio {
+		compatible = "debug-gpio";
+		gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
+	};
+
+    i2cbb0: i2cbb0 {
+		compatible = "gpio-i2c";
+		status="okay";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		scl-gpios = <&gpio0 19 (GPIO_OPEN_DRAIN)>;
+		sda-gpios = <&gpio0 18 (GPIO_OPEN_DRAIN)>;
+        clock-frequency = <I2C_BITRATE_STANDARD>;
+	};
+};
+
+&zephyr_udc0 {
+    cdc_acm_uart0: cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
+
+&adc {
+	status = "okay";
+	pinctrl-0 = <&adc_default>;
+	pinctrl-names = "default";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&pinctrl {
+	adc_default: adc_default {
+		group1 {
+			pinmux = <ADC_CH0_P26>, <ADC_CH1_P27>;
+			input-enable;
+		};
+	};
+	i2c0_default: i2c0_default {
+		group1 {
+			pinmux = <I2C0_SDA_P0>, <I2C0_SCL_P1>;
+			input-enable;
+			input-schmitt-enable;
+		};
+	};
+	i2c1_default: i2c1_default {
+		group1 {
+			pinmux = <I2C1_SDA_P6>, <I2C1_SCL_P7>;
+			input-enable;
+			input-schmitt-enable;
+		};
+	};
+};
+
+&i2c0 {
+    pinctrl-0 = <&i2c0_default>;
+    pinctrl-names = "default";
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_STANDARD>;
+	mcp47cvd22_a: mcp47cvd22@60 {
+		compatible = "microchip,mcp47cvd22";
+		reg = <0x60>;
+		voltage-reference = <0 0>;  /* 0 = Vdd, 1 = Internal 2.048V */
+		power-down-mode = <0 0>;    /* 0 = normal mode */
+		gain = <0 0>;               /* 0 = x1, 1 = x2 */
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+	};
+
+	ads7142_a: ads7142@18 {
+		compatible = "ti,ads7142";
+		reg = <0x18>;
+		vref-millivolts = <3300>;  /* 3.3V supply */
+		status = "okay";
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+	};
+
+	dac43701_a: dac43701@48 {
+		compatible = "ti,dac43701";
+		reg = <0x48>;
+		status = "okay";
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+
+	};
+};
+
+
+&i2c1 {
+    pinctrl-0 = <&i2c1_default>;
+    pinctrl-names = "default";
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_STANDARD>;
+
+	mcp47cvd22_b: mcp47cvd22@60 {
+		compatible = "microchip,mcp47cvd22";
+		reg = <0x60>;
+		voltage-reference = <0 0>;  /* 0 = Vdd, 1 = Internal 2.048V */
+		power-down-mode = <0 0>;    /* 0 = normal mode */
+		gain = <0 0>;               /* 0 = x1, 1 = x2 */
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+	};
+
+	ads7142_b: ads7142@18 {
+		compatible = "ti,ads7142";
+		reg = <0x18>;
+		vref-millivolts = <3300>;  /* 3.3V supply */
+		status = "okay";
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+	};
+
+	dac43701_b: dac43701@48 {
+		compatible = "ti,dac43701";
+		reg = <0x48>;
+		status = "okay";
+		#io-channel-cells = <1>;
+		zephyr,deferred-init;
+
+	};
+};
+
+/* TI LP5009 LED controller connected to I2C0. */
+
+&i2cbb0 {
+	lp5009@14 {
+		compatible = "ti,lp5009";
+		reg = <0x14>;
+		enable-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
+		led_0 {
+			label = "LED LP5009 0";
+			index = <0>;
+			color-mapping =
+				<LED_COLOR_ID_RED>,
+				<LED_COLOR_ID_GREEN>,
+				<LED_COLOR_ID_BLUE>;
+		};
+		led_1 {
+			label = "LED LP5009 1";
+			index = <1>;
+			color-mapping =
+				<LED_COLOR_ID_RED>,
+				<LED_COLOR_ID_GREEN>,
+				<LED_COLOR_ID_BLUE>;
+		};
+		led_2 {
+			label = "LED LP5009 2";
+			index = <2>;
+			color-mapping =
+				<LED_COLOR_ID_RED>,
+				<LED_COLOR_ID_GREEN>,
+				<LED_COLOR_ID_BLUE>;
+		};
+	};
+};

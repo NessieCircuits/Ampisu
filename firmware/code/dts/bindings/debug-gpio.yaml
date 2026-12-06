@@ -1,0 +1,8 @@
+description: GPIO for debugging purposes
+compatible: "debug-gpio"
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: |
+      The GPIO

@@ -1,0 +1,12 @@
+config ZEPHYR_FIRMWARE_MODULE
+   bool
+   default y
+config ZEPHYR_CMSIS_6_MODULE
+   bool
+   default y
+config ZEPHYR_HAL_NORDIC_MODULE
+   bool
+   default y
+config ZEPHYR_HAL_RPI_PICO_MODULE
+   bool
+   default y

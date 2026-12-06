@@ -1,0 +1,4 @@
+"firmware":"/home/kai/workspace/tmp/portsupply/firmware/firmware":"/home/kai/workspace/tmp/portsupply/firmware/firmware"
+"cmsis_6":"/home/kai/workspace/tmp/portsupply/firmware/modules/hal/cmsis_6":"${ZEPHYR_CMSIS_6_CMAKE_DIR}"
+"hal_nordic":"/home/kai/workspace/tmp/portsupply/firmware/modules/hal/nordic":"${ZEPHYR_HAL_NORDIC_CMAKE_DIR}"
+"hal_rpi_pico":"/home/kai/workspace/tmp/portsupply/firmware/modules/hal/rpi_pico":"${ZEPHYR_HAL_RPI_PICO_CMAKE_DIR}"

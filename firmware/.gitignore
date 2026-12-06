@@ -1,0 +1,9 @@
+/bootloader/
+/build/
+/modules/
+/nrf/
+/nrfxlib/
+/test/
+/tools/
+/zephyr/
+/.west/

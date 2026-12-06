@@ -1,0 +1,21 @@
+# Copyright 2021 Grinn
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config DAC_MCP47CVD22
+	bool "Microchip MCP47CVD22 DAC driver"
+	default y
+	select I2C
+	depends on DT_HAS_MICROCHIP_MCP47CVD22_ENABLED
+	help
+	  Enable driver for the Microchip MCP47CVD22.
+
+if DAC_MCP47CVD22
+
+config DAC_MCP47CVD22_INIT_PRIORITY
+	int "Init priority"
+	default 80
+	help
+	  Microchip MCP47CVD22 device driver initialization priority.
+
+endif # DAC_MCP47CVD22

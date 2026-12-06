@@ -1,0 +1,21 @@
+# Copyright 2024
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config DAC_DAC43701
+	bool "Texas Instruments DAC43701 DAC driver"
+	default y
+	select I2C
+	depends on DT_HAS_TI_DAC43701_ENABLED
+	help
+	  Enable driver for the Texas Instruments DAC43701.
+
+if DAC_DAC43701
+
+config DAC_DAC43701_INIT_PRIORITY
+	int "Init priority"
+	default 80
+	help
+	  Texas Instruments DAC43701 device driver initialization priority.
+
+endif # DAC_DAC43701

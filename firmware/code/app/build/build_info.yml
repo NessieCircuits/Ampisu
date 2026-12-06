@@ -1,0 +1,4 @@
+west:
+  command: /usr/bin/west build -b portsupply
+  topdir: /home/kai/workspace/tmp/portsupply/firmware
+  version: 1.4.0

@@ -1,0 +1,29 @@
+# Copyright (c) 2020 Libre Solar Technologies GmbH
+# Copyright (c) 2020 Innoseis B.V
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config ADC_ADS7142
+	bool "Texas Instruments ADS7142 I2C ADC"
+	default y
+	depends on DT_HAS_TI_ADS7142_ENABLED
+	select I2C
+	select ADC_CONFIGURABLE_INPUTS
+	help
+	  Enable the driver implementation for the ADS7142
+	  2-channel 12-bit I2C ADC
+
+if ADC_ADS7142
+
+config ADC_ADS7142_ASYNC_THREAD_INIT_PRIO
+	int "ADC ADS7142 async thread priority"
+	default 0
+
+config ADC_ADS7142_ACQUISITION_THREAD_STACK_SIZE
+	int "Stack size for the ADC data acquisition thread"
+	default 400
+	help
+	  Size of the stack used for the internal data acquisition
+	  thread.
+
+endif
