@@ -1,6 +1,6 @@
 /*
  * Simplified Command Parser Implementation
- * Supports commands:
+ * Supports commands (channels are numbered 1 and 2, user-facing):
  *   CH<n>:V=<voltage>  - Set voltage
  *   CH<n>:I=<current>  - Set current limit
  *   CH<n>:V?           - Read voltage
@@ -17,10 +17,11 @@
 #include <ctype.h>
 #include <strings.h>
 
+#include "channel.h"
+
 LOG_MODULE_REGISTER(command_parser, CONFIG_APP_LOG_LEVEL);
 
 #define CMD_BUFFER_SIZE 128
-#define MAX_CHANNELS 2
 
 /* --- Helper: trim whitespace --- */
 static char *trim_whitespace(char *str) {
@@ -102,11 +103,12 @@ int command_parser_parse(const char *cmd_str, command_t *cmd) {
     return CMD_ERROR_INVALID;
   }
 
-  /* Parse channel number */
+  /* Parse channel number (user-facing: 1 or 2) */
   char *p = cmd_trimmed + 2;
   char *endptr;
-  long ch = strtol(p, &endptr, 10);
-  if (endptr == p || ch < 0 || ch >= MAX_CHANNELS) {
+  long ch_number = strtol(p, &endptr, 10);
+  channel_t ch;
+  if (endptr == p || !channel_from_number(ch_number, &ch)) {
     LOG_ERR("Invalid channel");
     return CMD_ERROR_INVALID;
   }

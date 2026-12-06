@@ -215,7 +215,7 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
           channel_states[ch].current_limit_entry_time_ms = k_uptime_get();
           k_mutex_unlock(&channel_state_mutex);
 
-          LOG_WRN("CH%d: Entered current limit mode (I=%.3fA, V=%.3fV)", ch, current, voltage);
+          LOG_WRN("CH%d: Entered current limit mode (I=%.3fA, V=%.3fV)", channel_to_number(ch), current, voltage);
 
         } else if (is_in_limit && was_in_limit) {
           /* Still in current limit - check if debounce expired */
@@ -232,7 +232,7 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
               k_mutex_lock(&channel_state_mutex, K_FOREVER);
               channel_states[ch].prereg_reduced = true;
               k_mutex_unlock(&channel_state_mutex);
-              LOG_INF("CH%d: Reduced prereg to %.3fV (Vout=%.3fV)", ch, (double)prereg, (double)voltage);
+              LOG_INF("CH%d: Reduced prereg to %.3fV (Vout=%.3fV)", channel_to_number(ch), (double)prereg, (double)voltage);
             }
           } else {
             k_mutex_unlock(&channel_state_mutex);
@@ -248,13 +248,13 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
 
             int ret = prereg_set_voltage(ch, prereg);
             if (ret == 0) {
-              LOG_INF("CH%d: Restored prereg to %.3fV", ch, (double)prereg);
+              LOG_INF("CH%d: Restored prereg to %.3fV", channel_to_number(ch), (double)prereg);
             }
           } else {
             k_mutex_unlock(&channel_state_mutex);
           }
 
-          LOG_INF("CH%d: Exited current limit mode", ch);
+          LOG_INF("CH%d: Exited current limit mode", channel_to_number(ch));
         }
       } else if (!enabled) {
         /* Channel disabled: clear current limit flag */
@@ -265,10 +265,10 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
 
       /* Log errors if any */
       if (ret_v != MEAS_SUCCESS) {
-        LOG_WRN("Failed to read voltage on CH%d: %d", ch, ret_v);
+        LOG_WRN("Failed to read voltage on CH%d: %d", channel_to_number(ch), ret_v);
       }
       if (ret_i != MEAS_SUCCESS) {
-        LOG_WRN("Failed to read current on CH%d: %d", ch, ret_i);
+        LOG_WRN("Failed to read current on CH%d: %d", channel_to_number(ch), ret_i);
       }
 
       /* Update LED status for this channel */
@@ -277,7 +277,7 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
 
     /* Log measurements for both channels with current limit indicator */
     k_mutex_lock(&measurements_mutex, K_FOREVER);
-    LOG_DBG("CH0: %.3fV %.3fA CL=%d | CH1: %.3fV %.3fA CL=%d", measurements[CHANNEL_A].voltage,
+    LOG_DBG("CH1: %.3fV %.3fA CL=%d | CH2: %.3fV %.3fA CL=%d", measurements[CHANNEL_A].voltage,
             measurements[CHANNEL_A].current, measurements[CHANNEL_A].in_current_limit ? 1 : 0,
             measurements[CHANNEL_B].voltage, measurements[CHANNEL_B].current,
             measurements[CHANNEL_B].in_current_limit ? 1 : 0);
@@ -305,6 +305,30 @@ int get_channel_measurements(channel_t channel, float* voltage, float* current, 
   k_mutex_unlock(&measurements_mutex);
 
   return 0;
+}
+
+float get_channel_voltage_setpoint(channel_t channel) {
+  if (channel >= CHANNEL_MAX) {
+    return 0.0f;
+  }
+
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  float voltage = channel_states[channel].voltage_setpoint;
+  k_mutex_unlock(&channel_state_mutex);
+
+  return voltage;
+}
+
+float get_channel_current_setpoint(channel_t channel) {
+  if (channel >= CHANNEL_MAX) {
+    return 0.0f;
+  }
+
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  float current = channel_states[channel].current_setpoint;
+  k_mutex_unlock(&channel_state_mutex);
+
+  return current;
 }
 
 bool channel_is_enabled(channel_t channel) {
@@ -356,7 +380,7 @@ int set_channel_voltage(channel_t channel, float voltage) {
 
   ret = prereg_set_voltage(channel, prereg_voltage);
   if (ret != 0) {
-    LOG_ERR("Failed to set CH%d preregulation voltage", channel);
+    LOG_ERR("Failed to set CH%d preregulation voltage", channel_to_number(channel));
     return ret;
   }
 

@@ -16,7 +16,10 @@ LOG_MODULE_REGISTER(usb, LOG_LEVEL_INF);
 #include "webusb.h"
 #include "msosv2.h"
 
-const struct device* const uart_dev = DEVICE_DT_GET_ONE(zephyr_cdc_acm_uart);
+/* Console/log UART. A second CDC-ACM instance (cdc_acm_uart1, owned by
+ * scpi.c) exists for the SCPI control interface, so DEVICE_DT_GET_ONE
+ * (which requires a single match) no longer applies here. */
+const struct device* const uart_dev = DEVICE_DT_GET(DT_NODELABEL(cdc_acm_uart0));
 
 K_SEM_DEFINE(dtr_sem, 0, 1);
 

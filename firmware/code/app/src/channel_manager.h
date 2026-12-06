@@ -70,6 +70,16 @@ int disable_channel(channel_t channel);
 int get_channel_measurements(channel_t channel, float* voltage, float* current, uint64_t* timestamp);
 
 /**
+ * @brief Get the voltage setpoint for a channel
+ */
+float get_channel_voltage_setpoint(channel_t channel);
+
+/**
+ * @brief Get the current limit setpoint for a channel
+ */
+float get_channel_current_setpoint(channel_t channel);
+
+/**
  * @brief Check whether a channel is currently enabled
  */
 bool channel_is_enabled(channel_t channel);

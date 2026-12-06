@@ -11,6 +11,7 @@
 #include "leds.h"
 #include "channel_manager.h"
 #include "protocol.h"
+#include "scpi.h"
 #include "usb.h"
 #include "sfunc.h"
 #include "rp_adc.h"
@@ -164,6 +165,13 @@ int main(void) {
     return -1;
   }
 
+  /* Initialize the SCPI control interface (own USB CDC-ACM instance) */
+  ret = scpi_init();
+  if (ret) {
+    LOG_ERR("Failed to initialize SCPI interface (err %d)", ret);
+    return -1;
+  }
+
   /* Start command interface */
   LOG_INF("Command parser ready");
   printk("\nPortSupply Command Interface\n");
@@ -175,9 +183,9 @@ int main(void) {
   printk("  CH<n>:V?         - Read channel voltage\n");
   printk("  CH<n>:I?         - Read channel current\n");
   printk("Examples:\n");
-  printk("  CH0:V=3.5        - Set channel 0 voltage to 3.5V\n");
-  printk("  CH1:I=0.02       - Set channel 1 current to 0.02A\n");
-  printk("  CH0:EN=ON        - Enable channel 0\n");
+  printk("  CH1:V=3.5        - Set channel 1 voltage to 3.5V\n");
+  printk("  CH2:I=0.02       - Set channel 2 current to 0.02A\n");
+  printk("  CH1:EN=ON        - Enable channel 1\n");
   printk("> ");
 
   uint8_t data_buf[64];

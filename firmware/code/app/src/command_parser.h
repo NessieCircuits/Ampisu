@@ -2,18 +2,19 @@
  * Command Parser Module
  *
  * Parses commands from USB serial console to control LDO channels
+ * Channels are numbered 1 and 2 (user-facing).
  * Command formats:
  *   CH<n>:<param>=<value>
  *   CH<n>:<param>?
  *   AUX:EN=<ON|OFF>
  *   STATUS?
  * Examples:
- *   CH0:V=3.5      - Set channel 0 voltage setpoint to 3.5V
- *   CH1:I=0.02     - Set channel 1 current limit setpoint to 0.02A
- *   CH0:EN=ON      - Enable channel 0 output
- *   CH1:EN=OFF     - Disable channel 1 output
- *   CH0:V?         - Read channel 0 voltage
- *   CH1:I?         - Read channel 1 current
+ *   CH1:V=3.5      - Set channel 1 voltage setpoint to 3.5V
+ *   CH2:I=0.02     - Set channel 2 current limit setpoint to 0.02A
+ *   CH1:EN=ON      - Enable channel 1 output
+ *   CH2:EN=OFF     - Disable channel 2 output
+ *   CH1:V?         - Read channel 1 voltage
+ *   CH2:I?         - Read channel 2 current
  *   STATUS?        - Get complete device status
  *   AUX:EN=ON      - Enable auxiliary DC/DC converter
  *   AUX:EN=OFF     - Disable auxiliary DC/DC converter

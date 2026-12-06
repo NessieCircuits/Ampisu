@@ -52,7 +52,7 @@ static void handle_get_status(uint8_t* response_buf, size_t* response_len) {
   memcpy(response_buf, &status, sizeof(status));
   *response_len = sizeof(status);
 
-  LOG_INF("STATUS: CH0=%dV/%.3fA/%s/%s CH1=%.3fV/%.3fA/%s/%s AUX=%s", (int)status.ch0_voltage, status.ch0_current,
+  LOG_INF("STATUS: CH1=%dV/%.3fA/%s/%s CH2=%.3fV/%.3fA/%s/%s AUX=%s", (int)status.ch0_voltage, status.ch0_current,
           status.ch0_enabled ? "EN" : "DIS", status.ch0_current_limit ? "CC" : "CV", status.ch1_voltage,
           status.ch1_current, status.ch1_enabled ? "EN" : "DIS", status.ch1_current_limit ? "CC" : "CV",
           status.aux_enabled ? "ON" : "OFF");
@@ -74,10 +74,10 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = set_channel_voltage(cmd.channel, cmd.value1);
       if (ret == 0) {
         response_buf[0] = 0x00;  // OK
-        LOG_INF("CH%d voltage setpoint: %.3fV", cmd.channel, cmd.value1);
+        LOG_INF("CH%d voltage setpoint: %.3fV", channel_to_number(cmd.channel), cmd.value1);
       } else {
         response_buf[0] = 0xFF;  // ERR
-        LOG_ERR("Failed to set CH%d voltage", cmd.channel);
+        LOG_ERR("Failed to set CH%d voltage", channel_to_number(cmd.channel));
       }
       *response_len = 1;
       break;
@@ -86,10 +86,10 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = set_channel_current(cmd.channel, cmd.value1);
       if (ret == 0) {
         response_buf[0] = 0x00;  // OK
-        LOG_INF("CH%d current setpoint: %.3fA", cmd.channel, cmd.value1);
+        LOG_INF("CH%d current setpoint: %.3fA", channel_to_number(cmd.channel), cmd.value1);
       } else {
         response_buf[0] = 0xFF;  // ERR
-        LOG_ERR("Failed to set CH%d current limit", cmd.channel);
+        LOG_ERR("Failed to set CH%d current limit", channel_to_number(cmd.channel));
       }
       *response_len = 1;
       break;
@@ -98,10 +98,10 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = enable_channel(cmd.channel);
       if (ret == 0) {
         response_buf[0] = 0x00;  // OK
-        LOG_INF("CH%d enabled", cmd.channel);
+        LOG_INF("CH%d enabled", channel_to_number(cmd.channel));
       } else {
         response_buf[0] = 0xFF;  // ERR
-        LOG_ERR("Failed to enable CH%d", cmd.channel);
+        LOG_ERR("Failed to enable CH%d", channel_to_number(cmd.channel));
       }
       *response_len = 1;
       break;
@@ -110,10 +110,10 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = disable_channel(cmd.channel);
       if (ret == 0) {
         response_buf[0] = 0x00;  // OK
-        LOG_INF("CH%d disabled", cmd.channel);
+        LOG_INF("CH%d disabled", channel_to_number(cmd.channel));
       } else {
         response_buf[0] = 0xFF;  // ERR
-        LOG_ERR("Failed to disable CH%d", cmd.channel);
+        LOG_ERR("Failed to disable CH%d", channel_to_number(cmd.channel));
       }
       *response_len = 1;
       break;
@@ -123,11 +123,11 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = measurement_read_voltage(cmd.channel, &voltage);
       if (ret == MEAS_SUCCESS) {
         memcpy(response_buf, &voltage, sizeof(float));
-        LOG_INF("CH%d voltage read: %.3fV", cmd.channel, voltage);
+        LOG_INF("CH%d voltage read: %.3fV", channel_to_number(cmd.channel), voltage);
       } else {
         float nan_val = NAN;
         memcpy(response_buf, &nan_val, sizeof(float));
-        LOG_ERR("Failed to read CH%d voltage", cmd.channel);
+        LOG_ERR("Failed to read CH%d voltage", channel_to_number(cmd.channel));
       }
       *response_len = sizeof(float);
       break;
@@ -138,11 +138,11 @@ void protocol_handle_command(const char* data, uint8_t* response_buf, size_t* re
       ret = measurement_read_current(cmd.channel, &current);
       if (ret == MEAS_SUCCESS) {
         memcpy(response_buf, &current, sizeof(float));
-        LOG_INF("CH%d current read: %.3fA", cmd.channel, current);
+        LOG_INF("CH%d current read: %.3fA", channel_to_number(cmd.channel), current);
       } else {
         float nan_val = NAN;
         memcpy(response_buf, &nan_val, sizeof(float));
-        LOG_ERR("Failed to read CH%d current", cmd.channel);
+        LOG_ERR("Failed to read CH%d current", channel_to_number(cmd.channel));
       }
       *response_len = sizeof(float);
       break;
