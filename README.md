@@ -2,6 +2,8 @@
 
 A pocket-sized, USB-powered lab power supply with three galvanically isolated outputs, analog current limiting and low-noise linear post-regulation. Control it from a web interface, SCPI or Python, or let it run standalone.
 
+Crowdfunding on Crowd Supply: [crowdsupply.com/nessie-circuits/ampisu](https://www.crowdsupply.com/nessie-circuits/ampisu)
+
 ## Specifications
 
 - **Outputs:** two programmable channels, 0–7.5 V, up to 500 mA each, plus one auxiliary channel, 3.3 V, up to 100 mA
