@@ -67,25 +67,4 @@ typedef struct {
  */
 int command_parser_parse(const char *cmd_str, command_t *cmd);
 
-/**
- * @brief Execute a command string (legacy interface)
- *
- * Parses and executes a complete command string.
- * This function is kept for backward compatibility.
- *
- * Response format:
- *   For set commands (CH0:V=3.3):
- *     - response_buf[0] = 0x00 (OK) or 0xFF (ERR)
- *     - response_len = 1
- *   For query commands (CH0:V?):
- *     - response_buf[0..3] = float value (little-endian) or NaN (ERR)
- *     - response_len = 4
- *
- * @param cmd_str Command string (null-terminated)
- * @param response_buf Buffer to store response data (must be at least 4 bytes)
- * @param response_len Pointer to store response length
- * @return CMD_SUCCESS on success, negative error code on failure
- */
-int command_parser_execute(const char *cmd_str, uint8_t *response_buf, size_t *response_len);
-
 #endif /* COMMAND_PARSER_H */

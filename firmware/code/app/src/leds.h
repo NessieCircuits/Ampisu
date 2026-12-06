@@ -12,6 +12,7 @@ typedef enum {
   LED_COLOR_ORANGE,
 } led_color_t;
 
+int leds_init(void);
 int leds_set_color(unsigned int led, led_color_t color);
 
 #endif

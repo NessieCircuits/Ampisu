@@ -9,19 +9,13 @@
  */
 
 #include "command_parser.h"
-#include "ldo_control.h"
-#include "measurement.h"
 
-/* External function to control aux switch (defined in main.c) */
-extern int aux_switch_set(bool enable);
 #include <zephyr/sys/printk.h>
-#include <zephyr/sys/byteorder.h>
 #include <zephyr/logging/log.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <strings.h>
-#include <math.h>
 
 LOG_MODULE_REGISTER(command_parser, CONFIG_APP_LOG_LEVEL);
 
@@ -187,168 +181,6 @@ int command_parser_parse(const char *cmd_str, command_t *cmd) {
     return CMD_SUCCESS;
   } else {
     LOG_ERR("Missing '=' or '?' after parameter");
-    return CMD_ERROR_INVALID;
-  }
-}
-
-/* --- Core parsing and execution (legacy interface) --- */
-int command_parser_execute(const char *cmd_str, uint8_t *response_buf, size_t *response_len) {
-  char cmd_copy[CMD_BUFFER_SIZE];
-  strncpy(cmd_copy, cmd_str, sizeof(cmd_copy) - 1);
-  cmd_copy[sizeof(cmd_copy) - 1] = '\0';
-
-  char *cmd = trim_whitespace(cmd_copy);
-  if (*cmd == '\0') {
-    // Empty command - return error response
-    response_buf[0] = 0xFF;
-    *response_len = 1;
-    return CMD_ERROR_INVALID;
-  }
-
-  LOG_DBG("Parsing command: '%s'", cmd);
-
-  // Check for AUX command: "AUX:EN=<ON|OFF>"
-  if (strncasecmp(cmd, "AUX", 3) == 0) {
-    char *p = cmd + 3;
-    if (*p != ':') {
-      LOG_ERR("Missing ':' after AUX");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_INVALID;
-    }
-    p++;  // skip ':'
-
-    // Expect "EN="
-    if (strncasecmp(p, "EN=", 3) != 0) {
-      LOG_ERR("AUX command requires EN parameter");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_INVALID;
-    }
-    p += 3;  // skip "EN="
-
-    // Parse ON or OFF
-    bool enable;
-    if (strncasecmp(p, "ON", 2) == 0 || strncmp(p, "1", 1) == 0) {
-      enable = true;
-    } else if (strncasecmp(p, "OFF", 3) == 0 || strncmp(p, "0", 1) == 0) {
-      enable = false;
-    } else {
-      LOG_ERR("AUX:EN value must be ON or OFF");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_INVALID;
-    }
-
-    // Execute command
-    int ret = aux_switch_set(enable);
-    if (ret != 0) {
-      LOG_ERR("Failed to set aux switch");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_EXECUTE;
-    }
-
-    response_buf[0] = 0x00;  // OK
-    *response_len = 1;
-    return CMD_SUCCESS;
-  }
-
-  // Expect "CH<n>:<param>=<value>"
-  if (strncasecmp(cmd, "CH", 2) != 0) {
-    LOG_ERR("Command must start with CH or AUX");
-    response_buf[0] = 0xFF;  // ERR
-    *response_len = 1;
-    return CMD_ERROR_INVALID;
-  }
-
-  // Parse channel number
-  char *p = cmd + 2;
-  char *endptr;
-  long ch = strtol(p, &endptr, 10);
-  if (endptr == p || ch < 0 || ch >= MAX_CHANNELS) {
-    LOG_ERR("Invalid channel");
-    response_buf[0] = 0xFF;  // ERR
-    *response_len = 1;
-    return CMD_ERROR_INVALID;
-  }
-
-  if (*endptr != ':') {
-    LOG_ERR("Missing ':' after channel");
-    response_buf[0] = 0xFF;  // ERR
-    *response_len = 1;
-    return CMD_ERROR_INVALID;
-  }
-  endptr++;  // skip ':'
-
-  // Parse parameter name (e.g., "V" or "I")
-  char param = toupper((unsigned char)*endptr);
-  if (param != 'V' && param != 'I') {
-    LOG_ERR("Unknown parameter (use V or I)");
-    response_buf[0] = 0xFF;  // ERR
-    *response_len = 1;
-    return CMD_ERROR_INVALID;
-  }
-
-  endptr++;
-
-  // Check if this is a query (?) or set (=) command
-  if (*endptr == '?') {
-    // Query command: CH<n>:V? or CH<n>:I?
-    int ret;
-    float value;
-
-    if (param == 'V') {
-      ret = measurement_read_voltage(ch, &value);
-      if (ret != MEAS_SUCCESS) {
-        LOG_ERR("Failed to read voltage");
-        value = NAN;  // Return NaN on error
-      }
-    } else if (param == 'I') {
-      ret = measurement_read_current(ch, &value);
-      if (ret != MEAS_SUCCESS) {
-        LOG_ERR("Failed to read current");
-        value = NAN;  // Return NaN on error
-      }
-    }
-
-    // Copy float to response buffer (little-endian)
-    memcpy(response_buf, &value, sizeof(float));
-    *response_len = sizeof(float);
-    return CMD_SUCCESS;
-  } else if (*endptr == '=') {
-    // Set command: CH<n>:V=<value> or CH<n>:I=<value>
-    endptr++;  // skip '='
-    float value = strtof(endptr, &p);
-    if (p == endptr) {
-      LOG_ERR("Invalid numeric value");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_INVALID;
-    }
-
-    // Execute command
-    int ret = 0;
-    if (param == 'V') {
-      ret = ldo_set_voltage(ch, value);
-    } else if (param == 'I') {
-      ret = ldo_set_ilim(ch, value);
-    }
-
-    if (ret != 0) {
-      LOG_ERR("Hardware error");
-      response_buf[0] = 0xFF;  // ERR
-      *response_len = 1;
-      return CMD_ERROR_EXECUTE;
-    }
-
-    response_buf[0] = 0x00;  // OK
-    *response_len = 1;
-    return CMD_SUCCESS;
-  } else {
-    LOG_ERR("Missing '=' or '?' after parameter");
-    response_buf[0] = 0xFF;  // ERR
-    *response_len = 1;
     return CMD_ERROR_INVALID;
   }
 }
