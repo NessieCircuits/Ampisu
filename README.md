@@ -27,4 +27,4 @@ The latest schematic is built automatically from `main`: [ampisu-schematic.pdf](
 
 ## License
 
-Hardware is licensed under CERN-OHL-W-2.0. See [LICENSE.md](LICENSE.md) for details.
+Hardware is licensed under CERN-OHL-W-2.0, firmware under MIT. See [LICENSE.md](LICENSE.md) for details.
