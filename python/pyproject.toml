@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ampisu"
+version = "0.1.0"
+description = "Python driver for the Ampisu programmable power supply (Nessie Circuits)"
+readme = "README.md"
+license = { file = "LICENSE.txt" }
+authors = [{ name = "Kai Geissdoerfer" }]
+requires-python = ">=3.8"
+dependencies = ["pyserial>=3.5"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://www.crowdsupply.com/nessie-circuits/ampisu"
+
+[tool.setuptools.packages.find]
+where = ["src"]
