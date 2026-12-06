@@ -28,6 +28,14 @@ config SAMPLE_USBD_PID
 	help
 	  USB device sample Product ID.
 
+config SAMPLE_USBD_BCD_DEVICE
+	hex "USB device release number (bcdDevice)"
+	default 0x0100
+	help
+	  Windows caches installed drivers and MS OS 2.0 descriptors per
+	  VID/PID/bcdDevice. Increment this whenever the USB interface
+	  layout or the MS OS 2.0 descriptor set changes.
+
 config SAMPLE_USBD_SELF_POWERED
 	bool "USB device sample Self-powered attribute"
 	default y

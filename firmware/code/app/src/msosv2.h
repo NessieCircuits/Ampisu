@@ -26,11 +26,14 @@
       0x00, 'D', 0x00, '8', 0x00, '2', 0x00, '-', 0x00, '4', 0x00, '9', 0x00, '1', 0x00, '9', 0x00, '6', 0x00, '3',  \
       0x00, '9', 0x00, '5', 0x00, '6', 0x00, '2', 0x00, 'B', 0x00, '3', 0x00, '}', 0x00, 0x00, 0x00, 0x00, 0x00
 
-#define CDC_ACM_DESCRIPTOR_LENGTH 160
-
 struct msosv2_descriptor {
   struct msosv2_descriptor_set_header header;
 #if defined(CONFIG_USBD_CDC_ACM_CLASS)
+  /*
+   * The spec requires function subsets to be nested in a configuration
+   * subset; Windows may ignore a bare function subset header.
+   */
+  struct msosv2_configuration_subset_header config_header;
   /*
    * On a composite device, WinUSB must be bound to the WebUSB (vendor)
    * function only. Its interface number depends on how many other
@@ -51,12 +54,21 @@ static struct msosv2_descriptor msosv2_desc = {
             .wTotalLength = sizeof(msosv2_desc),
         },
 #if defined(CONFIG_USBD_CDC_ACM_CLASS)
+    .config_header =
+        {
+            .wLength = sizeof(struct msosv2_configuration_subset_header),
+            .wDescriptorType = MS_OS_20_SUBSET_HEADER_CONFIGURATION,
+            /* Despite its name, this is the configuration index */
+            .bConfigurationValue = 0,
+            .wTotalLength = sizeof(msosv2_desc) - sizeof(struct msosv2_descriptor_set_header),
+        },
     .subset_header =
         {
             .wLength = sizeof(struct msosv2_function_subset_header),
             .wDescriptorType = MS_OS_20_SUBSET_HEADER_FUNCTION,
             .bFirstInterface = 0,
-            .wSubsetLength = CDC_ACM_DESCRIPTOR_LENGTH,
+            .wSubsetLength = sizeof(msosv2_desc) - sizeof(struct msosv2_descriptor_set_header) -
+                             sizeof(struct msosv2_configuration_subset_header),
         },
 #endif
     .compatible_id =

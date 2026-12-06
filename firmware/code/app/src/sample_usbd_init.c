@@ -158,6 +158,9 @@ struct usbd_context *sample_usbd_setup_device(usbd_msg_cb_t msg_cb) {
     /* doc device init-and-msg end */
   }
 
+  /* Windows caches drivers and MS OS descriptors per VID/PID/bcdDevice */
+  (void)usbd_device_set_bcd_device(&sample_usbd, CONFIG_SAMPLE_USBD_BCD_DEVICE);
+
 #if CONFIG_SAMPLE_USBD_20_EXTENSION_DESC
   (void)usbd_device_set_bcd_usb(&sample_usbd, USBD_SPEED_FS, 0x0201);
   (void)usbd_device_set_bcd_usb(&sample_usbd, USBD_SPEED_HS, 0x0201);
