@@ -126,7 +126,7 @@ static char* trim(char* str) {
   }
 
   char* end = str + strlen(str) - 1;
-  while (end > str && (*end == ' ' || *end == '\t' || *end == '\r')) {
+  while (end > str && (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')) {
     *end = '\0';
     end--;
   }
@@ -206,24 +206,40 @@ static void handle_output(const char* seg1, const char* seg2, bool is_query, con
   }
 
   if (seg2 != NULL) {
-    if (strcasecmp(seg2, "AUX") != 0) {
-      scpi_set_error(-113, "Undefined header");
+    if (strcasecmp(seg2, "AUX") == 0) {
+      if (is_query) {
+        scpi_format(out, "%d\n", aux_switch_get() ? 1 : 0);
+        return;
+      }
+
+      bool enable;
+      if (!parse_bool_arg(arg, &enable)) {
+        scpi_set_error(-109, "Missing or invalid parameter");
+        return;
+      }
+      if (aux_switch_set(enable) != 0) {
+        scpi_set_error(-200, "Execution error");
+      }
       return;
     }
 
-    if (is_query) {
-      scpi_format(out, "%d\n", aux_switch_get() ? 1 : 0);
+    if (strcasecmp(seg2, "MODE") == 0) {
+      if (!is_query) {
+        scpi_set_error(-113, "Undefined header");
+        return;
+      }
+
+      channel_t channel;
+      if (!parse_channel_index(index_suffix, &channel)) {
+        scpi_set_error(-109, "Missing or invalid channel index");
+        return;
+      }
+
+      scpi_format(out, "%s\n", channel_in_current_limit(channel) ? "CC" : "CV");
       return;
     }
 
-    bool enable;
-    if (!parse_bool_arg(arg, &enable)) {
-      scpi_set_error(-109, "Missing or invalid parameter");
-      return;
-    }
-    if (aux_switch_set(enable) != 0) {
-      scpi_set_error(-200, "Execution error");
-    }
+    scpi_set_error(-113, "Undefined header");
     return;
   }
 

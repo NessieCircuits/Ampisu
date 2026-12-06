@@ -24,6 +24,7 @@
  *   SOURce<n>:CURRent?         Query channel <n> current limit setpoint
  *   OUTPut<n> ON|OFF|1|0       Enable/disable channel <n> output
  *   OUTPut<n>?                 Query channel <n> output state (1/0)
+ *   OUTPut<n>:MODE?            Query channel <n> regulation mode ("CV" or "CC")
  *   OUTPut:AUX ON|OFF|1|0      Enable/disable the auxiliary DC/DC output
  *   OUTPut:AUX?                Query the auxiliary output state (1/0)
  *   MEASure<n>:VOLTage?        Query channel <n> measured voltage
