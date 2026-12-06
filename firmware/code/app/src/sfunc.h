@@ -60,6 +60,13 @@ int sfunc_send(const uint8_t *data, size_t len, k_timeout_t timeout);
  */
 int sfunc_recv(uint8_t *data, size_t max_len, k_timeout_t timeout);
 
+/**
+ * @brief Get the USB interface number of the WebUSB (vendor) function
+ *
+ * Only valid once the USB device has been initialized.
+ */
+uint8_t sfunc_get_interface_number(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -308,3 +308,8 @@ struct usbd_class_api sfunc_api = {
 
 LISTIFY(1, SFUNC_DESCRIPTOR_DEFINE, ())
 LISTIFY(1, SFUNC_FUNCTION_DATA_DEFINE, ())
+
+uint8_t sfunc_get_interface_number(void) {
+  /* Assigned into the descriptor by the USB stack during usbd_init() */
+  return sfunc_desc_0.if0.bInterfaceNumber;
+}

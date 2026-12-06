@@ -8,6 +8,8 @@
 #ifndef ZEPHYR_INCLUDE_MSOSV2_DESCRIPTOR_H
 #define ZEPHYR_INCLUDE_MSOSV2_DESCRIPTOR_H
 
+#include "sfunc.h"
+
 /*
  * Microsoft OS 2.0 platform capability and Microsoft OS 2.0 descriptor set.
  * See Microsoft OS 2.0 Descriptors Specification for reference.
@@ -30,13 +32,9 @@ struct msosv2_descriptor {
   struct msosv2_descriptor_set_header header;
 #if defined(CONFIG_USBD_CDC_ACM_CLASS)
   /*
-   * The composition of this descriptor is specific to the WebUSB example
-   * in its default configuration. If you use it for your application or
-   * change the configuration, you may need to modify this descriptor for
-   * your USB device. The following only covers the case where the CDC
-   * ACM implementation is enabled, and there is only one CDC ACM UART
-   * instance, and the CDC ACM communication interface is the first in
-   * the configuration.
+   * On a composite device, WinUSB must be bound to the WebUSB (vendor)
+   * function only. Its interface number depends on how many other
+   * functions precede it, so bFirstInterface is filled in at request time.
    */
   struct msosv2_function_subset_header subset_header;
 #endif
@@ -130,6 +128,10 @@ static int msosv2_to_host_cb(const struct usbd_context *const ctx, const struct 
 
   if (setup->bRequest == SAMPLE_MSOS2_VENDOR_CODE && setup->wIndex == MS_OS_20_DESCRIPTOR_INDEX) {
     LOG_INF("Get MS OS 2.0 Descriptor Set");
+
+#if defined(CONFIG_USBD_CDC_ACM_CLASS)
+    msosv2_desc.subset_header.bFirstInterface = sfunc_get_interface_number();
+#endif
 
     net_buf_add_mem(buf, &msosv2_desc, MIN(net_buf_tailroom(buf), sizeof(msosv2_desc)));
 
