@@ -172,37 +172,35 @@ int main(void) {
     return -1;
   }
 
-  /* Start command interface */
+  /* Start command interface: WebUSB speaks the same SCPI language as the
+   * dedicated SCPI UART (see scpi.h) */
   LOG_INF("Command parser ready");
-  printk("\nPortSupply Command Interface\n");
+  printk("\nAmpisu SCPI Command Interface (also available over WebUSB)\n");
   printk("Commands:\n");
-  printk("  CH<n>:V=<value>  - Set channel voltage setpoint\n");
-  printk("  CH<n>:I=<value>  - Set channel current limit setpoint\n");
-  printk("  CH<n>:EN=ON      - Enable channel output\n");
-  printk("  CH<n>:EN=OFF     - Disable channel output\n");
-  printk("  CH<n>:V?         - Read channel voltage\n");
-  printk("  CH<n>:I?         - Read channel current\n");
+  printk("  SOURce<n>:VOLTage <v>   - Set channel <n> voltage setpoint\n");
+  printk("  SOURce<n>:CURRent <a>   - Set channel <n> current limit setpoint\n");
+  printk("  OUTPut<n> ON|OFF        - Enable/disable channel <n> output\n");
+  printk("  MEASure<n>:VOLTage?     - Read channel <n> measured voltage\n");
+  printk("  MEASure<n>:CURRent?     - Read channel <n> measured current\n");
+  printk("  OUTPut:AUX ON|OFF       - Enable/disable the auxiliary output\n");
+  printk("  *IDN? / *RST / *CLS / *OPC?\n");
   printk("Examples:\n");
-  printk("  CH1:V=3.5        - Set channel 1 voltage to 3.5V\n");
-  printk("  CH2:I=0.02       - Set channel 2 current to 0.02A\n");
-  printk("  CH1:EN=ON        - Enable channel 1\n");
+  printk("  SOUR1:VOLT 3.5          - Set channel 1 voltage to 3.5V\n");
+  printk("  SOUR2:CURR 0.02         - Set channel 2 current limit to 0.02A\n");
+  printk("  OUTP1 ON                - Enable channel 1\n");
   printk("> ");
 
   uint8_t data_buf[64];
-  uint8_t response_buf[64];  // Response buffer (max is device_status struct ~24 bytes)
-  size_t response_len;
 
   while (1) {
-    int len = sfunc_recv(data_buf, 64, K_FOREVER);
+    int len = sfunc_recv(data_buf, sizeof(data_buf) - 1, K_FOREVER);
     LOG_INF("Rx %d WebUSB\n", len);
 
     // Null-terminate the received data
     data_buf[len] = '\0';
 
-    protocol_handle_command((const char*)data_buf, response_buf, &response_len);
+    protocol_handle_command((const char*)data_buf);
 
-    // Send binary response back
-    sfunc_send(response_buf, response_len, K_NO_WAIT);
     k_msleep(10);
   }
 }

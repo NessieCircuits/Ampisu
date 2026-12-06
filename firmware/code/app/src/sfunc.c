@@ -176,9 +176,17 @@ int sfunc_send(const uint8_t* data, size_t len, k_timeout_t timeout) {
     return -1;
 
   /* Allocate RX buffer */
-  k_msgq_get(&sfunc_tx_queue, &buf, timeout);
-  net_buf_reset(buf);
+  if (k_msgq_get(&sfunc_tx_queue, &buf, timeout) != 0) {
+    return -1;
+  }
 
+  if (len > buf->size) {
+    LOG_ERR("Message too large for TX buffer (%zu > %u)", len, buf->size);
+    k_msgq_put(&sfunc_tx_queue, &buf, K_NO_WAIT);
+    return -1;
+  }
+
+  net_buf_reset(buf);
   memcpy(buf->data, data, len);
   buf->len = len;
 

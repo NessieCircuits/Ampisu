@@ -5,6 +5,7 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/util.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -26,34 +27,45 @@ static const struct device* scpi_uart_dev = DEVICE_DT_GET(DT_NODELABEL(cdc_acm_u
 
 /* Minimal depth-1 SCPI error queue: holds only the most recent error, which
  * is cleared when read via SYSTem:ERRor?. A real IEEE 488.2 instrument keeps
- * a FIFO of several errors; this is a deliberate simplification. */
+ * a FIFO of several errors; this is a deliberate simplification. It is now
+ * shared across both the UART and WebUSB interfaces (whichever produced the
+ * error most recently), guarded by a mutex since scpi_execute() can be
+ * called concurrently from either. */
 struct scpi_error {
   int code;
   const char* message;
 };
 static struct scpi_error last_error = {0, "No error"};
+static K_MUTEX_DEFINE(error_mutex);
+
+/* Accumulates one command's response. scpi_format() is a no-op once a
+ * response has already been written - a command produces at most one
+ * reply. */
+struct scpi_out {
+  char* buf;
+  size_t cap;
+  size_t len;
+};
 
 static void scpi_set_error(int code, const char* message) {
+  k_mutex_lock(&error_mutex, K_FOREVER);
   last_error.code = code;
   last_error.message = message;
+  k_mutex_unlock(&error_mutex);
   LOG_WRN("SCPI error %d: %s", code, message);
 }
 
-static void scpi_write_str(const char* str) {
-  for (const char* p = str; *p != '\0'; p++) {
-    uart_poll_out(scpi_uart_dev, *p);
+static void scpi_format(struct scpi_out* out, const char* fmt, ...) {
+  if (out->len > 0) {
+    return;
   }
-}
 
-static void scpi_reply(const char* fmt, ...) {
-  char buf[64];
   va_list args;
-
   va_start(args, fmt);
-  vsnprintf(buf, sizeof(buf), fmt, args);
+  int ret = vsnprintf(out->buf, out->cap, fmt, args);
   va_end(args);
 
-  scpi_write_str(buf);
+  out->len = (ret < 0) ? 0 : MIN((size_t)ret, out->cap - 1);
 }
 
 /*
@@ -121,9 +133,9 @@ static char* trim(char* str) {
   return str;
 }
 
-static void handle_common_command(const char* header) {
+static void handle_common_command(const char* header, struct scpi_out* out) {
   if (strcasecmp(header, "*IDN?") == 0) {
-    scpi_reply("Nessie Circuits,Ampisu,0,0.1\n");
+    scpi_format(out, "Nessie Circuits,Ampisu,0,0.1\n");
   } else if (strcasecmp(header, "*RST") == 0) {
     disable_channel(CHANNEL_A);
     disable_channel(CHANNEL_B);
@@ -135,7 +147,7 @@ static void handle_common_command(const char* header) {
   } else if (strcasecmp(header, "*CLS") == 0) {
     scpi_set_error(0, "No error");
   } else if (strcasecmp(header, "*OPC?") == 0) {
-    scpi_reply("1\n");
+    scpi_format(out, "1\n");
   } else if (strcasecmp(header, "*OPC") == 0) {
     /* Device is synchronous: nothing to wait for */
   } else {
@@ -143,7 +155,8 @@ static void handle_common_command(const char* header) {
   }
 }
 
-static void handle_source(const char* index_suffix, bool is_query, const char* seg2, const char* arg) {
+static void handle_source(const char* index_suffix, bool is_query, const char* seg2, const char* arg,
+                           struct scpi_out* out) {
   channel_t channel;
   if (!parse_channel_index(index_suffix, &channel)) {
     scpi_set_error(-109, "Missing or invalid channel index");
@@ -153,7 +166,7 @@ static void handle_source(const char* index_suffix, bool is_query, const char* s
   const char* ignored;
   if (match_keyword(seg2, "VOLT", "VOLTAGE", &ignored)) {
     if (is_query) {
-      scpi_reply("%.3f\n", (double)get_channel_voltage_setpoint(channel));
+      scpi_format(out, "%.3f\n", (double)get_channel_voltage_setpoint(channel));
       return;
     }
     char* endptr;
@@ -167,7 +180,7 @@ static void handle_source(const char* index_suffix, bool is_query, const char* s
     }
   } else if (match_keyword(seg2, "CURR", "CURRENT", &ignored)) {
     if (is_query) {
-      scpi_reply("%.3f\n", (double)get_channel_current_setpoint(channel));
+      scpi_format(out, "%.3f\n", (double)get_channel_current_setpoint(channel));
       return;
     }
     char* endptr;
@@ -184,7 +197,8 @@ static void handle_source(const char* index_suffix, bool is_query, const char* s
   }
 }
 
-static void handle_output(const char* seg1, const char* seg2, bool is_query, const char* arg) {
+static void handle_output(const char* seg1, const char* seg2, bool is_query, const char* arg,
+                           struct scpi_out* out) {
   const char* index_suffix;
   if (!match_keyword(seg1, "OUTP", "OUTPUT", &index_suffix)) {
     scpi_set_error(-113, "Undefined header");
@@ -198,7 +212,7 @@ static void handle_output(const char* seg1, const char* seg2, bool is_query, con
     }
 
     if (is_query) {
-      scpi_reply("%d\n", aux_switch_get() ? 1 : 0);
+      scpi_format(out, "%d\n", aux_switch_get() ? 1 : 0);
       return;
     }
 
@@ -220,7 +234,7 @@ static void handle_output(const char* seg1, const char* seg2, bool is_query, con
   }
 
   if (is_query) {
-    scpi_reply("%d\n", channel_is_enabled(channel) ? 1 : 0);
+    scpi_format(out, "%d\n", channel_is_enabled(channel) ? 1 : 0);
     return;
   }
 
@@ -236,7 +250,7 @@ static void handle_output(const char* seg1, const char* seg2, bool is_query, con
   }
 }
 
-static void handle_measure(const char* index_suffix, const char* seg2) {
+static void handle_measure(const char* index_suffix, const char* seg2, struct scpi_out* out) {
   channel_t channel;
   if (!parse_channel_index(index_suffix, &channel)) {
     scpi_set_error(-109, "Missing or invalid channel index");
@@ -248,36 +262,49 @@ static void handle_measure(const char* index_suffix, const char* seg2) {
 
   const char* ignored;
   if (match_keyword(seg2, "VOLT", "VOLTAGE", &ignored)) {
-    scpi_reply("%.3f\n", (double)voltage);
+    scpi_format(out, "%.3f\n", (double)voltage);
   } else if (match_keyword(seg2, "CURR", "CURRENT", &ignored)) {
-    scpi_reply("%.3f\n", (double)current);
+    scpi_format(out, "%.3f\n", (double)current);
   } else {
     scpi_set_error(-113, "Undefined header");
   }
 }
 
-static void handle_system(const char* seg2, bool is_query) {
+static void handle_system(const char* seg2, bool is_query, struct scpi_out* out) {
   const char* ignored;
   if (!is_query || !match_keyword(seg2, "ERR", "ERROR", &ignored)) {
     scpi_set_error(-113, "Undefined header");
     return;
   }
 
-  scpi_reply("%d,\"%s\"\n", last_error.code, last_error.message);
+  k_mutex_lock(&error_mutex, K_FOREVER);
+  int code = last_error.code;
+  const char* message = last_error.message;
   last_error.code = 0;
   last_error.message = "No error";
+  k_mutex_unlock(&error_mutex);
+
+  scpi_format(out, "%d,\"%s\"\n", code, message);
 }
 
-static void scpi_process_line(char* line) {
-  char* trimmed = trim(line);
+void scpi_execute(const char* line, char* response, size_t response_cap, size_t* response_len) {
+  char line_copy[SCPI_LINE_MAX];
+  strncpy(line_copy, line, sizeof(line_copy) - 1);
+  line_copy[sizeof(line_copy) - 1] = '\0';
+
+  struct scpi_out out = {.buf = response, .cap = response_cap, .len = 0};
+
+  char* trimmed = trim(line_copy);
   if (*trimmed == '\0') {
+    *response_len = 0;
     return;
   }
 
   LOG_DBG("SCPI: '%s'", trimmed);
 
   if (trimmed[0] == '*') {
-    handle_common_command(trimmed);
+    handle_common_command(trimmed, &out);
+    *response_len = out.len;
     return;
   }
 
@@ -309,27 +336,29 @@ static void scpi_process_line(char* line) {
   if (match_keyword(seg1, "SOUR", "SOURCE", &rest)) {
     if (seg2 == NULL) {
       scpi_set_error(-109, "Missing parameter");
-      return;
+    } else {
+      handle_source(rest, is_query, seg2, arg, &out);
     }
-    handle_source(rest, is_query, seg2, arg);
   } else if (match_keyword(seg1, "OUTP", "OUTPUT", &rest)) {
-    handle_output(seg1, seg2, is_query, arg);
+    handle_output(seg1, seg2, is_query, arg, &out);
   } else if (match_keyword(seg1, "MEAS", "MEASURE", &rest)) {
     if (seg2 == NULL || !is_query) {
       scpi_set_error(-113, "Undefined header");
-      return;
+    } else {
+      handle_measure(rest, seg2, &out);
     }
-    handle_measure(rest, seg2);
   } else if (match_keyword(seg1, "SYST", "SYSTEM", &rest)) {
     ARG_UNUSED(rest);
     if (seg2 == NULL) {
       scpi_set_error(-113, "Undefined header");
-      return;
+    } else {
+      handle_system(seg2, is_query, &out);
     }
-    handle_system(seg2, is_query);
   } else {
     scpi_set_error(-113, "Undefined header");
   }
+
+  *response_len = out.len;
 }
 
 static void scpi_thread(void* arg1, void* arg2, void* arg3) {
@@ -350,7 +379,14 @@ static void scpi_thread(void* arg1, void* arg2, void* arg3) {
       }
       if (c == '\n') {
         line[len] = '\0';
-        scpi_process_line(line);
+
+        char response[SCPI_RESPONSE_MAX];
+        size_t response_len;
+        scpi_execute(line, response, sizeof(response), &response_len);
+        for (size_t i = 0; i < response_len; i++) {
+          uart_poll_out(scpi_uart_dev, response[i]);
+        }
+
         len = 0;
         continue;
       }
