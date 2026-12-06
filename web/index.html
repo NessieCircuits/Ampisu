@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ampisu Control Interface</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- Theme Toggle Button -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()">
+        <span id="themeIcon">☀️</span> <span id="themeText">Light</span>
+    </button>
+
+    <div class="container">
+        <header>
+            <h1>⚡ Ampisu</h1>
+            <div class="subtitle">USB-Powered Programmable Power Supply</div>
+        </header>
+
+        <!-- Connection Panel -->
+        <div class="connection-panel">
+            <div class="connection-status">
+                <div class="status-indicator" id="statusIndicator"></div>
+                <span class="status-text" id="statusText">Disconnected</span>
+            </div>
+            <button class="btn btn-primary" id="connectBtn" onclick="toggleConnection()">
+                Connect
+            </button>
+        </div>
+
+        <!-- Channel Controls -->
+        <div class="channels-container">
+            <!-- Channel 1 -->
+            <div class="channel-card">
+                <div class="channel-header">
+                    <div class="channel-title">Channel 1</div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ch1Toggle" onchange="toggleChannel1()" disabled>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="readings-row">
+                    <div class="reading-box">
+                        <div class="reading-label">Voltage</div>
+                        <div class="reading-value stale" id="ch1-read-v">—</div>
+                    </div>
+                    <div class="reading-box">
+                        <div class="reading-label">Current</div>
+                        <div class="reading-value stale" id="ch1-read-i">—</div>
+                    </div>
+                    <div class="reading-box">
+                        <div class="reading-label">Status</div>
+                        <div class="reading-value stale" id="ch1-status">OFF</div>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label class="input-label" for="ch1-voltage">Voltage</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="ch1-voltage" class="input-field" min="0" max="7.5" step="0.1"
+                            value="0.0" disabled>
+                        <span class="input-unit">V</span>
+                    </div>
+                    <div class="range-info">Range: 0.0 - 7.5V</div>
+                </div>
+                <div class="input-group">
+                    <label class="input-label" for="ch1-current">Current Limit</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="ch1-current" class="input-field" min="0" max="500" step="1" value="0"
+                            disabled>
+                        <span class="input-unit">mA</span>
+                    </div>
+                    <div class="range-info">Range: 0 - 500mA</div>
+                </div>
+                <button class="btn btn-success" id="ch1-apply" onclick="applyChannel1()" disabled style="width: 100%;">
+                    Apply Settings
+                </button>
+            </div>
+
+            <!-- Channel 2 -->
+            <div class="channel-card">
+                <div class="channel-header">
+                    <div class="channel-title">Channel 2</div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ch2Toggle" onchange="toggleChannel2()" disabled>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="readings-row">
+                    <div class="reading-box">
+                        <div class="reading-label">Voltage</div>
+                        <div class="reading-value stale" id="ch2-read-v">—</div>
+                    </div>
+                    <div class="reading-box">
+                        <div class="reading-label">Current</div>
+                        <div class="reading-value stale" id="ch2-read-i">—</div>
+                    </div>
+                    <div class="reading-box">
+                        <div class="reading-label">Status</div>
+                        <div class="reading-value stale" id="ch2-status">OFF</div>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label class="input-label" for="ch2-voltage">Voltage</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="ch2-voltage" class="input-field" min="0" max="7.5" step="0.1"
+                            value="0.0" disabled>
+                        <span class="input-unit">V</span>
+                    </div>
+                    <div class="range-info">Range: 0.0 - 7.5V</div>
+                </div>
+                <div class="input-group">
+                    <label class="input-label" for="ch2-current">Current Limit</label>
+                    <div class="input-wrapper">
+                        <input type="number" id="ch2-current" class="input-field" min="0" max="500" step="1" value="0"
+                            disabled>
+                        <span class="input-unit">mA</span>
+                    </div>
+                    <div class="range-info">Range: 0 - 500mA</div>
+                </div>
+                <button class="btn btn-success" id="ch2-apply" onclick="applyChannel2()" disabled style="width: 100%;">
+                    Apply Settings
+                </button>
+            </div>
+        </div>
+
+        <!-- Auxiliary DC/DC Control -->
+        <div class="aux-panel">
+            <div class="aux-content">
+                <div class="aux-header">Auxiliary Channel +3V3</div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="auxToggle" onchange="toggleAux()" disabled>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Log Panel (hidden by default, shown with ?debug=true) -->
+        <div class="log-panel" id="logPanel" style="display: none;">
+            <div class="log-header">Activity Log</div>
+            <div class="log-output" id="logOutput"></div>
+        </div>
+
+    </div>
+
+    <script>
+        // WebUSB Serial implementation (from Zephyr sample)
+        var serial = {};
+
+        (function () {
+            'use strict';
+
+            serial.getPorts = function () {
+                return navigator.usb.getDevices().then(devices => {
+                    return devices.map(device => new serial.Port(device));
+                });
+            };
+
+            serial.requestPort = function () {
+                const filters = [
+                    { 'vendorId': 0x2fe3, 'productId': 0x000a },  // Ampisu
+                ];
+                return navigator.usb.requestDevice({ 'filters': filters }).then(
+                    device => new serial.Port(device)
+                );
+            }
+
+            serial.Port = function (device) {
+                this.device_ = device;
+            };
+
+            serial.Port.prototype.connect = function () {
+                let readLoop = () => {
+                    this.device_.transferIn(this.epIn_, 64).then(result => {
+                        if (this.onReceive) {
+                            this.onReceive(result.data);
+                        } else if (this.onUnhandledReceive) {
+                            this.onUnhandledReceive(result.data);
+                        }
+                        readLoop();
+                    }, error => {
+                        if (this.onReceiveError) this.onReceiveError(error);
+                    });
+                };
+
+                return this.device_.open()
+                    .then(() => {
+                        if (this.device_.configuration === null) {
+                            return this.device_.selectConfiguration(1);
+                        }
+                    })
+                    .then(() => {
+                        // Find the vendor-specific (WebUSB bulk) interface by its
+                        // class rather than a fixed interface number: the device
+                        // also exposes CDC-ACM interfaces (console/log and SCPI),
+                        // and how many of those come first is a firmware detail
+                        // that can change, as it just did when the SCPI UART was
+                        // added.
+                        const iface = this.device_.configuration.interfaces.find(
+                            i => i.alternate.interfaceClass === 0xFF
+                        );
+                        if (!iface) {
+                            throw new Error('No vendor-specific (WebUSB) interface found on device');
+                        }
+
+                        const inEp = iface.alternate.endpoints.find(e => e.direction === 'in');
+                        const outEp = iface.alternate.endpoints.find(e => e.direction === 'out');
+                        if (!inEp || !outEp) {
+                            throw new Error('WebUSB interface is missing an IN or OUT endpoint');
+                        }
+                        this.epIn_ = inEp.endpointNumber;
+                        this.epOut_ = outEp.endpointNumber;
+
+                        return this.device_.claimInterface(iface.interfaceNumber);
+                    })
+                    .then(() => {
+                        readLoop();
+                    });
+            };
+
+            serial.Port.prototype.disconnect = function () {
+                return this.device_.close();
+            };
+
+            serial.Port.prototype.send = function (data) {
+                return this.device_.transferOut(this.epOut_, data);
+            };
+        })();
+
+        // Logging
+        function log(message, type = 'info') {
+            const logOutput = document.getElementById('logOutput');
+            if (!logOutput) {
+                console.log(`[${type}] ${message}`);
+                return;
+            }
+            const timestamp = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.textContent = `[${timestamp}] ${message}`;
+            logOutput.appendChild(entry);
+            logOutput.scrollTop = logOutput.scrollHeight;
+        }
+
+        // Application state
+        let port = null;
+        let connected = false;
+
+        // Command queue — ensures only one USB transaction is in flight at a
+        // time. As in real SCPI, only queries (and a couple of common
+        // commands like *IDN?) get a reply; set/event commands don't, so
+        // those resolve as soon as the send completes rather than waiting
+        // for data that will never arrive.
+        const cmdQueue = [];
+        let cmdBusy = false;
+        const REPLY_TIMEOUT_MS = 1000;
+
+        function processQueue() {
+            if (cmdBusy || cmdQueue.length === 0) return;
+            cmdBusy = true;
+            const { command, expectReply, silent, resolve, reject } = cmdQueue.shift();
+
+            if (!port || !connected) {
+                cmdBusy = false;
+                reject(new Error('Not connected'));
+                processQueue();
+                return;
+            }
+
+            // Each bulk transfer is already one complete, framed command -
+            // unlike the SCPI UART interface's continuous byte stream, no
+            // newline delimiter is needed (or wanted) here.
+            const data = new TextEncoder().encode(command);
+            log(`TX: ${command}`, 'info');
+
+            let timeoutTimer = null;
+
+            if (expectReply) {
+                timeoutTimer = setTimeout(() => {
+                    port.onReceive = null;
+                    cmdBusy = false;
+                    if (!silent) log(`Timed out waiting for response to: ${command}`, 'error');
+                    reject(new Error('Timed out waiting for response'));
+                    processQueue();
+                }, REPLY_TIMEOUT_MS);
+
+                port.onReceive = (rxData) => {
+                    clearTimeout(timeoutTimer);
+                    port.onReceive = null;
+                    cmdBusy = false;
+                    const text = new TextDecoder().decode(rxData).trim();
+                    if (!silent) log(`RX: ${text}`, 'success');
+                    resolve(text);
+                    processQueue();
+                };
+            }
+
+            port.send(data).then(() => {
+                if (!expectReply) {
+                    cmdBusy = false;
+                    resolve();
+                    processQueue();
+                }
+                // else: resolution happens in onReceive/timeout above
+            }).catch(err => {
+                if (timeoutTimer) clearTimeout(timeoutTimer);
+                port.onReceive = null;
+                cmdBusy = false;
+                reject(err);
+                processQueue();
+            });
+        }
+
+        // Send an SCPI command (queued). `expectReply` must be true for
+        // queries (headers ending in '?') and false for set/event commands,
+        // matching the device's SCPI semantics.
+        function sendCommand(command, expectReply, silent = false) {
+            return new Promise((resolve, reject) => {
+                cmdQueue.push({ command, expectReply, silent, resolve, reject });
+                processQueue();
+            });
+        }
+
+        function queryFloat(command, silent = false) {
+            return sendCommand(command, true, silent).then(text => parseFloat(text));
+        }
+
+        function queryBool(command, silent = false) {
+            return sendCommand(command, true, silent).then(text => text !== '0');
+        }
+
+        function writeCommand(command) {
+            return sendCommand(command, false);
+        }
+
+        // Connection management
+        function toggleConnection() {
+            if (connected) {
+                disconnect();
+            } else {
+                connect();
+            }
+        }
+
+        function connect() {
+            serial.requestPort().then(selectedPort => {
+                port = selectedPort;
+                return port.connect();
+            }).then(() => {
+                // Mark connected at the transport level so the *IDN?
+                // verification below can actually be sent (sendCommand
+                // requires it); the user-visible "Connected" state below
+                // only appears once that query confirms the device is
+                // really talking back, not just that the USB interface
+                // was claimed.
+                connected = true;
+
+                port.onReceiveError = error => {
+                    log(`Connection error: ${error}`, 'error');
+                    disconnect();
+                };
+
+                port.onUnhandledReceive = data => {
+                    const text = new TextDecoder().decode(data);
+                    log(`RX (no handler): ${text}`, 'error');
+                };
+
+                return sendCommand('*IDN?', true, true);
+            }).then(idn => {
+                updateConnectionStatus(true);
+                enableControls(true);
+                log(`Connected: ${idn}`, 'success');
+                startPolling();
+            }).catch(error => {
+                log(`Connection failed: ${error}`, 'error');
+                connected = false;
+                if (port) {
+                    port.disconnect();
+                    port = null;
+                }
+            });
+        }
+
+        function disconnect() {
+            stopPolling();
+            if (port) {
+                port.disconnect();
+            }
+            connected = false;
+            port = null;
+            cmdQueue.length = 0;
+            cmdBusy = false;
+            updateConnectionStatus(false);
+            enableControls(false);
+            setReadingStale('ch1-read-v');
+            setReadingStale('ch1-read-i');
+            setReadingStale('ch1-status');
+            setReadingStale('ch2-read-v');
+            setReadingStale('ch2-read-i');
+            setReadingStale('ch2-status');
+            // Reset toggle switches to disabled state
+            document.getElementById('ch1Toggle').checked = false;
+            document.getElementById('ch2Toggle').checked = false;
+            log('Disconnected', 'info');
+        }
+
+        // Readings polling
+        function setReading(id, value, unit) {
+            const el = document.getElementById(id);
+            if (unit === 'A') {
+                // Convert A to mA and show as integer
+                el.textContent = `${(value * 1000).toFixed(0)} m${unit}`;
+            } else if (unit === 'V') {
+                // Show voltage with 2 decimal places
+                el.textContent = `${value.toFixed(2)} ${unit}`;
+            } else {
+                el.textContent = `${value.toFixed(3)} ${unit}`;
+            }
+            el.classList.remove('stale');
+        }
+
+        function setReadingStale(id) {
+            const el = document.getElementById(id);
+            el.textContent = '—';
+            el.classList.add('stale');
+        }
+
+        function updateChannelStatus(id, enabled, mode) {
+            const el = document.getElementById(id);
+            const styles = getComputedStyle(document.documentElement);
+
+            if (enabled) {
+                el.textContent = mode;  // "CC" or "CV", from OUTPn:MODE?
+                el.style.color = styles.getPropertyValue(mode === 'CC' ? '--color-cc' : '--color-cv');
+            } else {
+                el.textContent = 'OFF';
+                el.style.color = styles.getPropertyValue('--color-off');
+            }
+            el.classList.remove('stale');
+        }
+
+        // Background polling at ~10 Hz. There is no combined "give me
+        // everything" query in SCPI, so each channel takes 4 round trips
+        // instead of the old protocol's single STATUS? - chattier, but the
+        // same command language the SCPI UART interface speaks.
+        let pollTimer = null;
+        let pollBusy = false;
+
+        async function pollOnce() {
+            if (pollBusy) return;   // skip if previous cycle not done
+            pollBusy = true;
+            try {
+                const [v1, i1, en1, mode1, v2, i2, en2, mode2, auxEn] = await Promise.all([
+                    queryFloat('MEAS1:VOLT?', true),
+                    queryFloat('MEAS1:CURR?', true),
+                    queryBool('OUTP1?', true),
+                    sendCommand('OUTP1:MODE?', true, true),
+                    queryFloat('MEAS2:VOLT?', true),
+                    queryFloat('MEAS2:CURR?', true),
+                    queryBool('OUTP2?', true),
+                    sendCommand('OUTP2:MODE?', true, true),
+                    queryBool('OUTP:AUX?', true),
+                ]);
+
+                setReading('ch1-read-v', v1, 'V');
+                setReading('ch1-read-i', i1, 'A');
+                updateChannelStatus('ch1-status', en1, mode1);
+                document.getElementById('ch1Toggle').checked = en1;
+
+                setReading('ch2-read-v', v2, 'V');
+                setReading('ch2-read-i', i2, 'A');
+                updateChannelStatus('ch2-status', en2, mode2);
+                document.getElementById('ch2Toggle').checked = en2;
+
+                document.getElementById('auxToggle').checked = auxEn;
+            } catch (error) {
+                // On error, mark all readings as stale
+                setReadingStale('ch1-read-v');
+                setReadingStale('ch1-read-i');
+                setReadingStale('ch1-status');
+                setReadingStale('ch2-read-v');
+                setReadingStale('ch2-read-i');
+                setReadingStale('ch2-status');
+            }
+            pollBusy = false;
+        }
+
+        function startPolling() {
+            pollBusy = false;
+            pollTimer = setInterval(pollOnce, 100);
+        }
+
+        function stopPolling() {
+            if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+            pollBusy = false;
+        }
+
+        function updateConnectionStatus(isConnected) {
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            const connectBtn = document.getElementById('connectBtn');
+
+            if (isConnected) {
+                indicator.classList.add('connected');
+                statusText.textContent = 'Connected';
+                connectBtn.textContent = 'Disconnect';
+                connectBtn.className = 'btn btn-danger';
+            } else {
+                indicator.classList.remove('connected');
+                statusText.textContent = 'Disconnected';
+                connectBtn.textContent = 'Connect';
+                connectBtn.className = 'btn btn-primary';
+            }
+        }
+
+        function enableControls(enabled) {
+            const controls = [
+                'ch1-voltage', 'ch1-current', 'ch1-apply', 'ch1Toggle',
+                'ch2-voltage', 'ch2-current', 'ch2-apply', 'ch2Toggle',
+                'auxToggle'
+            ];
+
+            controls.forEach(id => {
+                document.getElementById(id).disabled = !enabled;
+            });
+        }
+
+        // Channel control functions
+        async function applyChannel1() {
+            const voltage = parseFloat(document.getElementById('ch1-voltage').value);
+            const currentMA = parseFloat(document.getElementById('ch1-current').value);
+            const currentA = currentMA / 1000.0;  // Convert mA to A
+
+            try {
+                await writeCommand(`SOUR1:VOLT ${voltage.toFixed(3)}`);
+                await writeCommand(`SOUR1:CURR ${currentA.toFixed(3)}`);
+                log(`Channel 1 set to ${voltage}V, ${currentMA}mA limit`, 'success');
+            } catch (error) {
+                log(`Failed to set Channel 1: ${error.message}`, 'error');
+            }
+        }
+
+        async function applyChannel2() {
+            const voltage = parseFloat(document.getElementById('ch2-voltage').value);
+            const currentMA = parseFloat(document.getElementById('ch2-current').value);
+            const currentA = currentMA / 1000.0;  // Convert mA to A
+
+            try {
+                await writeCommand(`SOUR2:VOLT ${voltage.toFixed(3)}`);
+                await writeCommand(`SOUR2:CURR ${currentA.toFixed(3)}`);
+                log(`Channel 2 set to ${voltage}V, ${currentMA}mA limit`, 'success');
+            } catch (error) {
+                log(`Failed to set Channel 2: ${error.message}`, 'error');
+            }
+        }
+
+        async function toggleChannel1() {
+            const enabled = document.getElementById('ch1Toggle').checked;
+            try {
+                await writeCommand(`OUTP1 ${enabled ? 'ON' : 'OFF'}`);
+                log(`Channel 1 ${enabled ? 'enabled' : 'disabled'}`, 'success');
+            } catch (error) {
+                log(`Failed to toggle Channel 1: ${error.message}`, 'error');
+                // Revert toggle on error
+                document.getElementById('ch1Toggle').checked = !enabled;
+            }
+        }
+
+        async function toggleChannel2() {
+            const enabled = document.getElementById('ch2Toggle').checked;
+            try {
+                await writeCommand(`OUTP2 ${enabled ? 'ON' : 'OFF'}`);
+                log(`Channel 2 ${enabled ? 'enabled' : 'disabled'}`, 'success');
+            } catch (error) {
+                log(`Failed to toggle Channel 2: ${error.message}`, 'error');
+                // Revert toggle on error
+                document.getElementById('ch2Toggle').checked = !enabled;
+            }
+        }
+
+        async function toggleAux() {
+            const enabled = document.getElementById('auxToggle').checked;
+
+            try {
+                await writeCommand(`OUTP:AUX ${enabled ? 'ON' : 'OFF'}`);
+                log(`Auxiliary DC/DC ${enabled ? 'enabled' : 'disabled'}`, 'success');
+            } catch (error) {
+                log(`Failed to toggle Aux: ${error.message}`, 'error');
+                // Revert toggle on error
+                document.getElementById('auxToggle').checked = !enabled;
+            }
+        }
+
+        // Theme Management
+        function getStoredTheme() {
+            return localStorage.getItem('theme') || 'dark';
+        }
+
+        function setStoredTheme(theme) {
+            localStorage.setItem('theme', theme);
+        }
+
+        function applyTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+
+            const themeIcon = document.getElementById('themeIcon');
+            const themeText = document.getElementById('themeText');
+
+            if (theme === 'light') {
+                themeIcon.textContent = '🌙';
+                themeText.textContent = 'Dark';
+            } else {
+                themeIcon.textContent = '☀️';
+                themeText.textContent = 'Light';
+            }
+        }
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            applyTheme(newTheme);
+            setStoredTheme(newTheme);
+        }
+
+        // Check URL parameters for debug mode
+        function checkDebugMode() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const debugMode = urlParams.get('debug') === 'true';
+
+            if (debugMode) {
+                document.getElementById('logPanel').style.display = 'block';
+                log('Debug mode enabled', 'info');
+            }
+        }
+
+        // Initialize
+        window.onload = () => {
+            // Apply stored theme
+            const storedTheme = getStoredTheme();
+            applyTheme(storedTheme);
+
+            checkDebugMode();
+            log('WebUSB interface ready', 'info');
+        };
+    </script>
+</body>
+
+</html>
