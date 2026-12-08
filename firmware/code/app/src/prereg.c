@@ -137,21 +137,22 @@ int prereg_init(void) {
     LOG_ERR("Failed to setup DAC43701 B (err %d)", ret);
     return ret;
   }
-#if 0
-  /* Initialize both DACs to 0V output */
-  ret = prereg_set_voltage(CHANNEL_A, 0.0f);
-  if (ret) {
-    LOG_ERR("Failed to initialize channel A to 0V");
-    return ret;
-  }
-
-  ret = prereg_set_voltage(CHANNEL_B, 0.0f);
-  if (ret) {
-    LOG_ERR("Failed to initialize channel B to 0V");
-    return ret;
-  }
-#endif
   initialized = true;
+
+  /*
+   * Load a safe preregulator voltage before anything else. The DAC outputs
+   * stay off until this first write; enabling them with the power-on
+   * default (code 0) would command ~13 V, which the 10 V clamp on the
+   * isolated rail turns into an overcurrent that browns out USB.
+   */
+  for (int ch = 0; ch < CHANNEL_MAX; ch++) {
+    ret = prereg_set_voltage(ch, PREREG_MIN_V);
+    if (ret) {
+      LOG_ERR("Failed to set preregulator %d to its minimum (err %d)", ch, ret);
+      initialized = false;
+      return ret;
+    }
+  }
   LOG_INF("Preregulator control module initialized");
   return 0;
 }

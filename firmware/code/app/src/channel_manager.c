@@ -53,7 +53,6 @@ static K_MUTEX_DEFINE(aux_state_mutex);
 /* Preregulator dynamic adjustment settings */
 #define CURRENT_LIMIT_DEBOUNCE_MS 100 /* Wait time before adjusting prereg */
 #define PREREG_HEADROOM_V 2.0f        /* Voltage above output */
-#define PREREG_MIN_V 3.8f             /* Minimum preregulator voltage */
 
 /* Monitoring thread */
 #define MONITOR_STACK_SIZE 2048

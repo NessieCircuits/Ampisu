@@ -10,10 +10,15 @@
 #include <zephyr/kernel.h>
 #include "channel.h"
 
+/* Lowest preregulator voltage; also the safe value set at init */
+#define PREREG_MIN_V 3.8f
+
 /**
  * @brief Initialize the preregulator control module
  *
  * Must be called before using any other preregulator control functions.
+ * Sets both preregulators to PREREG_MIN_V; this first write is also what
+ * switches the DAC outputs on (see the DAC43701 driver).
  *
  * @return 0 on success, negative error code on failure
  */
