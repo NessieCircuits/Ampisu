@@ -55,6 +55,72 @@ immediately afterward and raises `AmpisuCommandError` if it failed, so
 mistakes (e.g. an unsupported value) surface as a normal Python exception
 rather than silently doing nothing.
 
+## Calibration
+
+Each channel's voltage setpoint, current limit, voltage readback and current
+readback are calibrated against a reference meter and stored on the device.
+The calibration tool needs extra dependencies:
+
+```
+pip install -e ".[cal]"
+```
+
+### Fixture
+
+A 15 ohm load resistor (rated for at least 4 W) and a Fluke 8845A/8846A with
+both inputs wired at once, so no rewiring is needed during a channel's run:
+
+```
+Ampisu Out+ ──┬── 15 ohm ── A (10 A jack)
+              │             COM ── Ampisu Out−
+              └── V-HI
+```
+
+Keep the ammeter on the low side, as shown: the meter's V and A inputs share
+COM, so V-HI to COM then reads exactly the output voltage. Clip the V-HI and
+COM leads directly at the Ampisu's terminals.
+
+### Running
+
+```
+ampisu-calibrate --meter "ASRL/dev/ttyUSB0::INSTR"     # meter on a USB-serial adapter
+ampisu-calibrate --meter "ASRL3::INSTR"                # COM3 on Windows
+ampisu-calibrate --simulate                            # try it without hardware
+```
+
+The tool asks you to move the fixture between channels. For each channel it:
+
+1. **Sweeps** in the device's calibration mode, driving the DACs and the
+   preregulator directly: voltage points (current limit high), current limit
+   points (voltage high, so the channel is in current limit), and
+   preregulator steps at fixed operating points. The load current stays at or
+   below `--max-current` (default 0.45 A).
+2. **Fits** the four linear paths. The current readback also gets a term
+   proportional to the preregulator voltage, which corrects the current-sense
+   amplifier's common-mode error. Current readings clipped at the
+   amplifier's lower limit are excluded from the fit.
+3. **Verifies** the new coefficients through the normal SCPI commands against
+   tolerances (`--tol-voltage`, default 0.1 % + 5 mV; `--tol-current`,
+   default 0.5 % + 1 mA).
+4. **Saves** to the device's flash only if verification passed. Otherwise
+   the previous calibration stays active and stored.
+
+A report (`report.json` plus CSVs of every sample and verification point) is
+written to `calibration-reports/<serial>-<time>/`.
+
+The building blocks are also usable from Python: `ampisu.cal.CalibrationInterface`
+(raw DAC/ADC access and coefficient storage), `ampisu.cal.Fluke8845A`, and
+`ampisu.cal.calibrate_channel`.
+
+### Tests
+
+```
+pip install -e ".[test]"
+pytest
+```
+
+The tests run the full procedure against a simulated device and fixture.
+
 ## Why serial, not the WebUSB interface?
 
 The device exposes the same SCPI command set on two USB interfaces: a

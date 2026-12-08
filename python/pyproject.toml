@@ -20,6 +20,13 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
+[project.optional-dependencies]
+cal = ["pyvisa>=1.11", "pyvisa-py>=0.5", "numpy>=1.20"]
+test = ["pytest", "numpy>=1.20"]
+
+[project.scripts]
+ampisu-calibrate = "ampisu.cal.cli:main"
+
 [project.urls]
 Homepage = "https://www.crowdsupply.com/nessie-circuits/ampisu"
 

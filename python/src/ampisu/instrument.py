@@ -6,6 +6,7 @@ import threading
 from typing import Optional, Tuple
 
 import serial
+from serial.tools import list_ports
 
 from .channel import AuxOutput, Channel
 from .discovery import discover_port
@@ -56,6 +57,19 @@ class Ampisu:
     def idn(self) -> str:
         """Return the instrument's *IDN? identification string."""
         return self._query_line("*IDN?")
+
+    @property
+    def port(self) -> str:
+        """The serial port this instrument is connected on."""
+        return self._serial.port
+
+    @property
+    def serial_number(self) -> Optional[str]:
+        """The device's USB serial number (unique per unit), if the OS reports it."""
+        for info in list_ports.comports():
+            if info.device == self._serial.port:
+                return info.serial_number
+        return None
 
     def reset(self) -> None:
         """Reset the instrument: disable both channels and aux, clear setpoints."""

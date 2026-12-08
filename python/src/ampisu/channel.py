@@ -42,6 +42,11 @@ class Channel:
     def enabled(self, value: bool) -> None:
         self._instrument._write(f"OUTP{self.number} {'ON' if value else 'OFF'}")
 
+    @property
+    def mode(self) -> str:
+        """Regulation mode: "CV" (constant voltage) or "CC" (in current limit)."""
+        return self._instrument._query_line(f"OUTP{self.number}:MODE?")
+
     def measure_voltage(self) -> float:
         """Measured output voltage, in volts."""
         return self._instrument._query_float(f"MEAS{self.number}:VOLT?")
