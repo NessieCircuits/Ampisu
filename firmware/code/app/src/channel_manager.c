@@ -243,8 +243,9 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
         /* Current limit detected when:
          * 1. Measured current is close to setpoint (within 10mA)
          * 2. Measured voltage is below setpoint (by more than 50mV)
+         * A 0 A limit is a real limit (output held at 0 V), so it counts too.
          */
-        if (channel_states[ch].current_setpoint > 0.0f) {
+        {
           float current_diff = fabsf(current - channel_states[ch].current_setpoint);
           float voltage_drop = channel_states[ch].voltage_setpoint - voltage;
 
