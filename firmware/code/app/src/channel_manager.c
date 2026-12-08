@@ -53,11 +53,52 @@ static K_MUTEX_DEFINE(aux_state_mutex);
 /* Preregulator dynamic adjustment settings */
 #define CURRENT_LIMIT_DEBOUNCE_MS 100 /* Wait time before adjusting prereg */
 #define PREREG_HEADROOM_V 2.0f        /* Voltage above output */
+#define PREREG_MAX_V 9.5f             /* 7.5 V output + headroom; +9V_ISO rail limit */
+
+/* Calibration mode: outputs off, DACs/ADCs driven raw by the host */
+static bool cal_mode;
 
 /* Monitoring thread */
 #define MONITOR_STACK_SIZE 2048
 #define MONITOR_PRIORITY 5
-#define MONITOR_PERIOD_MS 10 /* Read every 100ms */
+#define MONITOR_PERIOD_MS 10 /* Read every 10 ms */
+
+/*
+ * Readings are averaged over the last MEAS_AVG_LEN monitor cycles (~160 ms).
+ * Single ADC samples of the current path carry several mA of ripple under
+ * load that a burst of samples can't average out.
+ */
+#define MEAS_AVG_LEN 16
+
+struct meas_avg {
+  float buf[MEAS_AVG_LEN];
+  uint8_t head;
+  uint8_t count;
+};
+
+/* Only touched by the monitoring thread */
+static struct meas_avg avg_voltage[CHANNEL_MAX];
+static struct meas_avg avg_current[CHANNEL_MAX];
+
+static float meas_avg_push(struct meas_avg* avg, float value) {
+  float sum = 0.0f;
+
+  avg->buf[avg->head] = value;
+  avg->head = (avg->head + 1U) % MEAS_AVG_LEN;
+  if (avg->count < MEAS_AVG_LEN) {
+    avg->count++;
+  }
+  /* Summed fresh each time so no rounding error builds up */
+  for (uint8_t i = 0; i < avg->count; i++) {
+    sum += avg->buf[i];
+  }
+  return sum / (float)avg->count;
+}
+
+static void meas_avg_reset(struct meas_avg* avg) {
+  avg->head = 0;
+  avg->count = 0;
+}
 
 static void update_channel_led(channel_t channel);
 
@@ -157,6 +198,16 @@ static void monitoring_thread(void* arg1, void* arg2, void* arg3) {
       if (enabled) {
         ret_v = measurement_read_voltage(ch, &voltage);
         ret_i = measurement_read_current(ch, &current);
+        if (ret_v == MEAS_SUCCESS) {
+          voltage = meas_avg_push(&avg_voltage[ch], voltage);
+        }
+        if (ret_i == MEAS_SUCCESS) {
+          current = meas_avg_push(&avg_current[ch], current);
+        }
+      } else {
+        /* Start fresh when the output comes back on */
+        meas_avg_reset(&avg_voltage[ch]);
+        meas_avg_reset(&avg_current[ch]);
       }
       /* If disabled, voltage and current remain 0.0 */
 
@@ -361,6 +412,10 @@ int set_channel_voltage(channel_t channel, float voltage) {
   }
 
   k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  if (cal_mode) {
+    k_mutex_unlock(&channel_state_mutex);
+    return -EBUSY;
+  }
   channel_states[channel].voltage_setpoint = voltage;
 
   /* Calculate prereg based on current state */
@@ -399,6 +454,10 @@ int set_channel_current(channel_t channel, float current) {
   }
 
   k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  if (cal_mode) {
+    k_mutex_unlock(&channel_state_mutex);
+    return -EBUSY;
+  }
   channel_states[channel].current_setpoint = current;
 
   /* Only apply to DAC if channel is enabled */
@@ -417,6 +476,11 @@ int enable_channel(channel_t channel) {
   }
 
   k_mutex_lock(&channel_state_mutex, K_FOREVER);
+
+  if (cal_mode) {
+    k_mutex_unlock(&channel_state_mutex);
+    return -EBUSY;
+  }
 
   if (!channel_states[channel].enabled) {
     /* Apply stored setpoints to DAC */
@@ -482,6 +546,100 @@ bool aux_switch_get(void) {
   return enabled;
 }
 
+bool channel_manager_cal_mode(void) {
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  bool active = cal_mode;
+  k_mutex_unlock(&channel_state_mutex);
+  return active;
+}
+
+int channel_manager_set_cal_mode(bool enable) {
+  int ret = 0;
+
+  if (enable) {
+    /* Outputs off first, while the normal setters are still allowed */
+    for (int ch = 0; ch < CHANNEL_MAX; ch++) {
+      if (disable_channel(ch) != 0) {
+        ret = -EIO;
+      }
+    }
+  }
+
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  bool was_active = cal_mode;
+  cal_mode = enable;
+
+  if (enable != was_active) {
+    /* Both directions: start from / return to zeroed DACs and the normal
+     * preregulator voltage for the stored setpoint. */
+    for (int ch = 0; ch < CHANNEL_MAX; ch++) {
+      if (ldo_set_raw(ch, false, 0) != 0 || ldo_set_raw(ch, true, 0) != 0 ||
+          prereg_set_voltage(ch, calculate_prereg_voltage(channel_states[ch].voltage_setpoint, false, 0.0f)) != 0) {
+        ret = -EIO;
+      }
+      channel_states[ch].prereg_reduced = false;
+    }
+  }
+  k_mutex_unlock(&channel_state_mutex);
+
+  if (enable != was_active) {
+    LOG_WRN("Calibration mode %s", enable ? "entered" : "left");
+  }
+  return ret;
+}
+
+int channel_cal_write_dac(channel_t channel, bool ilim, uint32_t code) {
+  if (channel >= CHANNEL_MAX) {
+    return -EINVAL;
+  }
+
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  int ret = cal_mode ? ldo_set_raw(channel, ilim, code) : -EPERM;
+  k_mutex_unlock(&channel_state_mutex);
+  return ret;
+}
+
+int channel_cal_set_prereg(channel_t channel, float voltage) {
+  if (channel >= CHANNEL_MAX || !(voltage >= PREREG_MIN_V && voltage <= PREREG_MAX_V)) {
+    return -EINVAL;
+  }
+
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  int ret = cal_mode ? prereg_set_voltage(channel, voltage) : -EPERM;
+  k_mutex_unlock(&channel_state_mutex);
+  return ret;
+}
+
+int channel_cal_read_adc(channel_t channel, bool current, unsigned int samples, float* average) {
+  uint32_t sum = 0;
+  int ret = 0;
+
+  if (channel >= CHANNEL_MAX || samples == 0 || average == NULL) {
+    return -EINVAL;
+  }
+
+  /* Outputs are disabled in calibration mode, so the monitoring thread
+   * isn't using the ADCs; the mutex keeps mode changes out meanwhile. */
+  k_mutex_lock(&channel_state_mutex, K_FOREVER);
+  if (!cal_mode) {
+    ret = -EPERM;
+  }
+  for (unsigned int i = 0; ret == 0 && i < samples; i++) {
+    uint16_t raw;
+    if (measurement_read_raw(channel, current ? 1 : 0, &raw) != MEAS_SUCCESS) {
+      ret = -EIO;
+    } else {
+      sum += raw;
+    }
+  }
+  k_mutex_unlock(&channel_state_mutex);
+
+  if (ret == 0) {
+    *average = (float)sum / (float)samples;
+  }
+  return ret;
+}
+
 static K_THREAD_STACK_DEFINE(monitor_stack, MONITOR_STACK_SIZE);
 static struct k_thread monitor_thread_data;
 
@@ -498,10 +656,10 @@ int channel_manager_init(void) {
   leds_set_color(2, LED_COLOR_BLUE); /* Aux channel */
 
   /* Initialize both channels to safe defaults */
-  ldo_set_voltage(CHANNEL_A, 0.0f);
-  ldo_set_ilim(CHANNEL_A, 0.0f);
-  ldo_set_voltage(CHANNEL_B, 0.0f);
-  ldo_set_ilim(CHANNEL_B, 0.0f);
+  for (int ch = 0; ch < CHANNEL_MAX; ch++) {
+    ldo_set_voltage(ch, 0.0f);
+    ldo_set_ilim(ch, 0.0f);
+  }
 
   k_thread_create(&monitor_thread_data, monitor_stack, K_THREAD_STACK_SIZEOF(monitor_stack), monitoring_thread, NULL,
                   NULL, NULL, MONITOR_PRIORITY, 0, K_NO_WAIT);

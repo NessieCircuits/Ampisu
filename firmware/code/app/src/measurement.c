@@ -10,21 +10,13 @@
 #include <zephyr/logging/log.h>
 
 #include "measurement.h"
+#include "cal.h"
+#include "prereg.h"
 
 LOG_MODULE_REGISTER(measurement, CONFIG_APP_LOG_LEVEL);
 
-/* Hardware calibration constants */
-#define VOLTAGE_DIVIDER_R1 51000.0f /* 51k ohm - top resistor */
-#define VOLTAGE_DIVIDER_R2 39000.0f /* 39k ohm - bottom resistor */
-#define CURRENT_SHUNT_R 1.0f        /* 1 ohm shunt resistor */
-#define CURRENT_AMP_R1 64900.0f     /* 64.9k ohm - amplifier feedback */
-#define CURRENT_AMP_R2 10000.0f     /* 10k ohm - amplifier input */
-#define ADC_RESOLUTION 12           /* 12-bit ADC */
-#define ADC_MAX_VALUE 4096.0f       /* 2^12 */
-
-/* Derived constants */
-#define VOLTAGE_SCALE_FACTOR ((VOLTAGE_DIVIDER_R1 + VOLTAGE_DIVIDER_R2) / VOLTAGE_DIVIDER_R2)
-#define CURRENT_AMP_GAIN (CURRENT_AMP_R1 / CURRENT_AMP_R2)
+/* Conversion from ADC codes to volts/amps lives in cal.c */
+#define ADC_RESOLUTION 12 /* 12-bit ADC */
 
 /* ADC channel definitions */
 #define ADC_CHANNEL_VOLTAGE 0
@@ -35,9 +27,6 @@ static const struct device* adc_devices[2] = {
     DEVICE_DT_GET(DT_NODELABEL(ads7142_a)), /* Channel 0 - I2C0 */
     DEVICE_DT_GET(DT_NODELABEL(ads7142_b)), /* Channel 1 - I2C1 */
 };
-
-/* ADC reference voltages in mV (read from device tree at init) */
-static uint16_t adc_vref_mv[2];
 
 /**
  * @brief Read raw ADC value from specified device and channel
@@ -79,13 +68,6 @@ static int read_adc_raw(const struct device* adc_dev, uint8_t adc_channel, uint1
   return MEAS_SUCCESS;
 }
 
-/**
- * @brief Convert raw ADC value to voltage
- */
-static inline float adc_raw_to_voltage(channel_t channel, uint16_t raw_value) {
-  return ((float)raw_value / ADC_MAX_VALUE) * (adc_vref_mv[channel] / 1000.0f);
-}
-
 int measurement_init(void) {
   int ret;
   /* Check if both ADC devices are ready */
@@ -101,19 +83,7 @@ int measurement_init(void) {
       LOG_ERR("ADC device %d not ready", i);
       return MEAS_ERROR_ADC_NOT_READY;
     }
-
-    /* Read reference voltage from ADC driver */
-    adc_vref_mv[i] = adc_ref_internal(adc_devices[i]);
-    if (adc_vref_mv[i] == 0) {
-      LOG_ERR("Failed to read ADC %d reference voltage", i);
-      return MEAS_ERROR_ADC_NOT_READY;
-    }
-    LOG_DBG("ADC %d Vref: %d mV", i, adc_vref_mv[i]);
   }
-
-  LOG_DBG("Voltage divider: %.1fk by %.1fk (scale: %.4f)\n", VOLTAGE_DIVIDER_R1 / 1000.0f, VOLTAGE_DIVIDER_R2 / 1000.0f,
-          VOLTAGE_SCALE_FACTOR);
-  LOG_DBG("Current sense: %.0f Ohm shunt, %.2fx amp gain\n", CURRENT_SHUNT_R, CURRENT_AMP_GAIN);
 
   LOG_INF("Measurement subsystem initialized\n");
 
@@ -139,14 +109,9 @@ int measurement_read_voltage(channel_t channel, float* voltage_out) {
     return ret;
   }
 
-  /* Convert to actual voltage:
-   * 1. Convert raw ADC to measured voltage at divider output
-   * 2. Scale by divider ratio to get actual LDO voltage
-   */
-  float measured_voltage = adc_raw_to_voltage(channel, raw_value);
-  *voltage_out = measured_voltage * VOLTAGE_SCALE_FACTOR;
+  *voltage_out = cal_apply(&cal_get(channel)->vsense, (float)raw_value);
 
-  LOG_DBG("CH%d voltage: raw=%d, meas=%.3fV, scaled=%.3fV", channel, raw_value, measured_voltage, *voltage_out);
+  LOG_DBG("CH%d voltage: raw=%d, %.3fV", channel, raw_value, (double)*voltage_out);
 
   return MEAS_SUCCESS;
 }
@@ -170,17 +135,9 @@ int measurement_read_current(channel_t channel, float* current_out) {
     return ret;
   }
 
-  /* Convert to actual current:
-   * 1. Convert raw ADC to measured voltage at amplifier output
-   * 2. Divide by amplifier gain to get voltage across shunt
-   * 3. Divide by shunt resistance to get current (Ohm's law)
-   */
-  float measured_voltage = adc_raw_to_voltage(channel, raw_value);
-  float shunt_voltage = measured_voltage / CURRENT_AMP_GAIN;
-  *current_out = shunt_voltage / CURRENT_SHUNT_R;
+  *current_out = cal_current(cal_get(channel), (float)raw_value, prereg_get_voltage(channel));
 
-  LOG_DBG("CH%d current: raw=%d, meas=%.3fV, shunt=%.3fV, current=%.3fA", channel, raw_value, measured_voltage,
-          shunt_voltage, *current_out);
+  LOG_DBG("CH%d current: raw=%d, %.4fA", channel, raw_value, (double)*current_out);
 
   return MEAS_SUCCESS;
 }

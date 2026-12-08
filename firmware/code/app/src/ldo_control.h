@@ -43,4 +43,14 @@ int ldo_set_voltage(channel_t channel, float voltage);
  */
 int ldo_set_ilim(channel_t channel, float ilim);
 
+/**
+ * @brief Write a raw DAC code, bypassing calibration (calibration only)
+ *
+ * @param channel Channel (CHANNEL_A or CHANNEL_B)
+ * @param ilim true for the current limit DAC, false for the voltage DAC
+ * @param code DAC code (0 to 4095)
+ * @return 0 on success, negative error code on failure
+ */
+int ldo_set_raw(channel_t channel, bool ilim, uint32_t code);
+
 #endif /* LDO_CONTROL_H */

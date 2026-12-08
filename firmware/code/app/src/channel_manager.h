@@ -102,4 +102,25 @@ int aux_switch_set(bool enable);
  */
 bool aux_switch_get(void);
 
+/*
+ * Calibration mode
+ *
+ * Entering calibration mode switches both outputs off and hands the DACs,
+ * preregulators and ADCs to the raw channel_cal_* functions below. While
+ * active, set_channel_voltage/current and enable_channel return -EBUSY.
+ * Leaving it zeroes the DACs and restores normal preregulator tracking.
+ */
+int channel_manager_set_cal_mode(bool enable);
+
+bool channel_manager_cal_mode(void);
+
+/** @brief Write a raw voltage (ilim = false) or current limit DAC code; -EPERM outside calibration mode */
+int channel_cal_write_dac(channel_t channel, bool ilim, uint32_t code);
+
+/** @brief Command the preregulator voltage directly; -EPERM outside calibration mode */
+int channel_cal_set_prereg(channel_t channel, float voltage);
+
+/** @brief Average raw ADC code of the voltage (current = false) or current input; -EPERM outside calibration mode */
+int channel_cal_read_adc(channel_t channel, bool current, unsigned int samples, float* average);
+
 #endif /* CHANNEL_MANAGER_H_ */

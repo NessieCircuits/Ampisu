@@ -204,3 +204,21 @@
 		};
 	};
 };
+
+/*
+ * Reserve the last 64 KiB of the 2 MiB flash for persistent settings
+ * (calibration data). Firmware updates only erase the sectors they write,
+ * so calibration survives reflashing; a full chip erase wipes it.
+ */
+&code_partition {
+	reg = <0x100 (DT_SIZE_M(2) - 0x100 - DT_SIZE_K(64))>;
+};
+
+&flash0 {
+	partitions {
+		storage_partition: partition@1f0000 {
+			label = "storage";
+			reg = <0x1f0000 DT_SIZE_K(64)>;
+		};
+	};
+};

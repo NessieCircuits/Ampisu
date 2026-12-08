@@ -33,8 +33,8 @@ int measurement_init(void);
 /**
  * @brief Read LDO output voltage
  *
- * Reads the LDO voltage through a 39k/51k resistor divider with 3.3V reference.
- * The voltage divider ratio is: Vout = Vmeasured * (39k + 51k) / 51k = Vmeasured * 1.7647
+ * Reads the output voltage through the 510k/390k divider and converts it
+ * with the channel's vsense calibration (see cal.h).
  *
  * @param channel Channel to read (CHANNEL_A or CHANNEL_B)
  * @param voltage_out Pointer to store the measured voltage in volts
@@ -45,9 +45,8 @@ int measurement_read_voltage(channel_t channel, float *voltage_out);
 /**
  * @brief Read LDO output current
  *
- * Reads the current through a 1 Ohm shunt resistor with 64.9k/10k amplifier gain.
- * Amplifier gain = (64.9k + 10k) / 10k = 7.49
- * Current = Vmeasured / (Rshunt * Gain) = Vmeasured / (1 Ohm * 7.49)
+ * Reads the 1 Ohm high-side shunt through a 78.7k/12.1k difference
+ * amplifier and converts it with the channel's isense calibration (see cal.h).
  *
  * @param channel Channel to read (CHANNEL_A or CHANNEL_B)
  * @param current_out Pointer to store the measured current in amperes

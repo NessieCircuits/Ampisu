@@ -5,6 +5,7 @@
  */
 
 #include "ldo_control.h"
+#include "cal.h"
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/dac.h>
@@ -20,17 +21,6 @@ LOG_MODULE_REGISTER(ldo_control, CONFIG_LOG_DEFAULT_LEVEL);
 #define DAC_CHANNEL_ILIM 0
 #define DAC_CHANNEL_VOLTAGE 1
 
-/* DAC reference voltage */
-#define DAC_VREF_V 3.3f
-
-/* Resistor divider on the voltage feedback path (upper: 51k, lower: 39k) */
-#define R_UPPER_KOHM 51.0f
-#define R_LOWER_KOHM 39.0f
-
-/* Current sense resistor scaling for ilim: V_dac = 649 Ohm / 100 * I_lim */
-#define ILIM_R_SENSE_OHM 649.0f
-#define ILIM_R_SENSE_DIV 100.0f
-
 /* Scaling factors */
 #define VOLTAGE_MAX_V 7.5f
 #define ILIM_MAX_A 0.5f
@@ -38,6 +28,17 @@ LOG_MODULE_REGISTER(ldo_control, CONFIG_LOG_DEFAULT_LEVEL);
 /* DAC device handles */
 static const struct device* dac_a;
 static const struct device* dac_b;
+
+/* Round a calibrated DAC value and clamp it to the DAC range */
+static uint32_t to_dac_code(float value) {
+  if (!(value > 0.0f)) {
+    return 0;
+  }
+  if (value >= (float)DAC_MAX_VALUE) {
+    return DAC_MAX_VALUE;
+  }
+  return (uint32_t)(value + 0.5f);
+}
 
 /* Initialized flag */
 static bool initialized = false;
@@ -140,13 +141,8 @@ int ldo_set_voltage(channel_t channel, float voltage) {
   /* Select DAC */
   dac = (channel == CHANNEL_A) ? dac_a : dac_b;
 
-  /* Convert voltage to DAC value.
-   * The output voltage is divided down by a resistor divider (51k upper, 39k lower)
-   * before feeding into the LDO feedback pin:
-   *   V_dac = V_out * R_LOWER / (R_UPPER + R_LOWER)
-   *   dac_value = V_dac / V_ref * DAC_MAX
-   */
-  dac_value = (uint32_t)(voltage * (R_LOWER_KOHM / (R_UPPER_KOHM + R_LOWER_KOHM)) / DAC_VREF_V * DAC_MAX_VALUE);
+  /* Voltage DAC code via the channel's calibration (see cal.h) */
+  dac_value = to_dac_code(cal_apply(&cal_get(channel)->vset, voltage));
 
   /* Write to DAC channel 1 (voltage) */
   ret = dac_write_value(dac, DAC_CHANNEL_VOLTAGE, dac_value);
@@ -182,11 +178,8 @@ int ldo_set_ilim(channel_t channel, float ilim) {
   /* Select DAC */
   dac = (channel == CHANNEL_A) ? dac_a : dac_b;
 
-  /* Convert current limit to DAC value.
-   * V_dac = 649 Ohm / 100 * I_lim
-   * dac_value = V_dac / V_ref * DAC_MAX
-   */
-  dac_value = (uint32_t)(ilim * (ILIM_R_SENSE_OHM / ILIM_R_SENSE_DIV) / DAC_VREF_V * DAC_MAX_VALUE);
+  /* Current limit DAC code via the channel's calibration (see cal.h) */
+  dac_value = to_dac_code(cal_apply(&cal_get(channel)->iset, ilim));
 
   /* Write to DAC channel 0 (current limit) */
   ret = dac_write_value(dac, DAC_CHANNEL_ILIM, dac_value);
@@ -197,4 +190,13 @@ int ldo_set_ilim(channel_t channel, float ilim) {
 
   LOG_DBG("Channel %d current limit set to %.3fA (DAC value: %u)", channel, (double)ilim, dac_value);
   return 0;
+}
+
+int ldo_set_raw(channel_t channel, bool ilim, uint32_t code) {
+  if (!initialized || channel >= CHANNEL_MAX || code > DAC_MAX_VALUE) {
+    return -EINVAL;
+  }
+
+  const struct device* dac = (channel == CHANNEL_A) ? dac_a : dac_b;
+  return dac_write_value(dac, ilim ? DAC_CHANNEL_ILIM : DAC_CHANNEL_VOLTAGE, code);
 }

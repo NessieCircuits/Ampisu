@@ -10,8 +10,12 @@
 #include <zephyr/kernel.h>
 #include "channel.h"
 
-/* Lowest preregulator voltage; also the safe value set at init */
-#define PREREG_MIN_V 3.8f
+/*
+ * Lowest preregulator voltage; also the safe value set at init. Below ~4.1 V
+ * the isolated rail sags under load (2 V setpoint into 15 ohm gave 1.04 V at
+ * 3.8 V commanded), so keep some margin.
+ */
+#define PREREG_MIN_V 4.2f
 
 /**
  * @brief Initialize the preregulator control module
@@ -32,5 +36,13 @@ int prereg_init(void);
  * @return 0 on success, negative error code on failure
  */
 int prereg_set_voltage(channel_t channel, float voltage);
+
+/**
+ * @brief Last preregulator voltage written for a channel
+ *
+ * This is the commanded (nominal) voltage, used e.g. to correct the current
+ * reading for common-mode error. 0 if never set.
+ */
+float prereg_get_voltage(channel_t channel);
 
 #endif /* PREREG_H */

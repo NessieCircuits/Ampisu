@@ -30,6 +30,9 @@ LOG_MODULE_REGISTER(prereg, LOG_LEVEL_DBG);
 static const struct device* dac43701_a;
 static const struct device* dac43701_b;
 
+/* Last commanded voltage per channel */
+static float commanded_voltage[CHANNEL_MAX];
+
 /* Initialized flag */
 static bool initialized = false;
 
@@ -189,7 +192,12 @@ int prereg_set_voltage(channel_t channel, float voltage) {
     return ret;
   }
 
+  commanded_voltage[channel] = voltage;
   LOG_DBG("CH%d: Vout=%.3fV -> Vdac=%.3fV -> DAC=%u", channel, (double)voltage, (double)vdac, dac_value);
 
   return 0;
+}
+
+float prereg_get_voltage(channel_t channel) {
+  return (channel < CHANNEL_MAX) ? commanded_voltage[channel] : 0.0f;
 }

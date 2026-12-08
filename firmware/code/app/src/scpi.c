@@ -16,12 +16,17 @@
 
 #include "channel.h"
 #include "channel_manager.h"
+#include "cal.h"
+#include "prereg.h"
 
 LOG_MODULE_REGISTER(scpi, CONFIG_APP_LOG_LEVEL);
 
 #define SCPI_STACK_SIZE 2048
 #define SCPI_PRIORITY 6
 #define SCPI_LINE_MAX 128
+
+/* Raw ADC samples averaged per CALibration<n>:ADC query */
+#define CAL_ADC_SAMPLES 16
 
 static const struct device* scpi_uart_dev = DEVICE_DT_GET(DT_NODELABEL(cdc_acm_uart1));
 
@@ -137,6 +142,7 @@ static void handle_common_command(const char* header, struct scpi_out* out) {
   if (strcasecmp(header, "*IDN?") == 0) {
     scpi_format(out, "Nessie Circuits,Ampisu,0,0.1\n");
   } else if (strcasecmp(header, "*RST") == 0) {
+    channel_manager_set_cal_mode(false);
     disable_channel(CHANNEL_A);
     disable_channel(CHANNEL_B);
     aux_switch_set(false);
@@ -152,6 +158,15 @@ static void handle_common_command(const char* header, struct scpi_out* out) {
     /* Device is synchronous: nothing to wait for */
   } else {
     scpi_set_error(-113, "Undefined header");
+  }
+}
+
+/* Map a channel manager setter's error to an SCPI error */
+static void report_setter_error(int ret) {
+  if (ret == -EBUSY) {
+    scpi_set_error(-221, "Settings conflict: calibration mode");
+  } else if (ret != 0) {
+    scpi_set_error(-200, "Execution error");
   }
 }
 
@@ -175,9 +190,7 @@ static void handle_source(const char* index_suffix, bool is_query, const char* s
       scpi_set_error(-109, "Missing parameter");
       return;
     }
-    if (set_channel_voltage(channel, value) != 0) {
-      scpi_set_error(-200, "Execution error");
-    }
+    report_setter_error(set_channel_voltage(channel, value));
   } else if (match_keyword(seg2, "CURR", "CURRENT", &ignored)) {
     if (is_query) {
       scpi_format(out, "%.3f\n", (double)get_channel_current_setpoint(channel));
@@ -189,9 +202,7 @@ static void handle_source(const char* index_suffix, bool is_query, const char* s
       scpi_set_error(-109, "Missing parameter");
       return;
     }
-    if (set_channel_current(channel, value) != 0) {
-      scpi_set_error(-200, "Execution error");
-    }
+    report_setter_error(set_channel_current(channel, value));
   } else {
     scpi_set_error(-113, "Undefined header");
   }
@@ -260,10 +271,7 @@ static void handle_output(const char* seg1, const char* seg2, bool is_query, con
     return;
   }
 
-  int ret = enable ? enable_channel(channel) : disable_channel(channel);
-  if (ret != 0) {
-    scpi_set_error(-200, "Execution error");
-  }
+  report_setter_error(enable ? enable_channel(channel) : disable_channel(channel));
 }
 
 static void handle_measure(const char* index_suffix, const char* seg2, struct scpi_out* out) {
@@ -280,7 +288,7 @@ static void handle_measure(const char* index_suffix, const char* seg2, struct sc
   if (match_keyword(seg2, "VOLT", "VOLTAGE", &ignored)) {
     scpi_format(out, "%.3f\n", (double)voltage);
   } else if (match_keyword(seg2, "CURR", "CURRENT", &ignored)) {
-    scpi_format(out, "%.3f\n", (double)current);
+    scpi_format(out, "%.4f\n", (double)current);
   } else {
     scpi_set_error(-113, "Undefined header");
   }
@@ -301,6 +309,229 @@ static void handle_system(const char* seg2, bool is_query, struct scpi_out* out)
   k_mutex_unlock(&error_mutex);
 
   scpi_format(out, "%d,\"%s\"\n", code, message);
+}
+
+/* Whole-token keyword match (unlike match_keyword, nothing may follow) */
+static bool keyword_is(const char* token, const char* short_form, const char* long_form) {
+  const char* rest;
+  return token != NULL && match_keyword(token, short_form, long_form, &rest) && *rest == '\0';
+}
+
+/* Parse exactly n comma-separated floats */
+static bool parse_floats(const char* arg, float* values, int n) {
+  const char* p = arg;
+  for (int i = 0; i < n; i++) {
+    char* end;
+    values[i] = strtof(p, &end);
+    if (end == p) {
+      return false;
+    }
+    while (*end == ' ') {
+      end++;
+    }
+    if (i < n - 1) {
+      if (*end != ',') {
+        return false;
+      }
+      end++;
+    } else if (*end != '\0') {
+      return false;
+    }
+    p = end;
+  }
+  return true;
+}
+
+static bool require_cal_mode(void) {
+  if (!channel_manager_cal_mode()) {
+    scpi_set_error(-221, "Settings conflict: CAL:STAT OFF");
+    return false;
+  }
+  return true;
+}
+
+/*
+ * CALibration:STATe ON|OFF / CALibration:STATe?
+ * CALibration:SAVE <unix time>     (persist active calibration)
+ * CALibration:DEFault              (active calibration := nominal)
+ * CALibration:DATE?                (stored calibration time, 0 if none)
+ */
+static void handle_calibration_global(const char* seg2, bool is_query, const char* arg, struct scpi_out* out) {
+  if (keyword_is(seg2, "STAT", "STATE")) {
+    if (is_query) {
+      scpi_format(out, "%d\n", channel_manager_cal_mode() ? 1 : 0);
+      return;
+    }
+    bool enable;
+    if (!parse_bool_arg(arg, &enable)) {
+      scpi_set_error(-109, "Missing or invalid parameter");
+      return;
+    }
+    if (channel_manager_set_cal_mode(enable) != 0) {
+      scpi_set_error(-200, "Execution error");
+    }
+  } else if (keyword_is(seg2, "DATE", "DATE") && is_query) {
+    scpi_format(out, "%u\n", cal_timestamp());
+  } else if (keyword_is(seg2, "SAVE", "SAVE") && !is_query) {
+    char* end;
+    unsigned long timestamp = strtoul(arg, &end, 10);
+    if (end == arg || *end != '\0') {
+      scpi_set_error(-109, "Missing or invalid parameter");
+      return;
+    }
+    if (require_cal_mode() && cal_save((uint32_t)timestamp) != 0) {
+      scpi_set_error(-200, "Execution error");
+    }
+  } else if (keyword_is(seg2, "DEF", "DEFAULT") && !is_query) {
+    if (require_cal_mode()) {
+      cal_reset();
+    }
+  } else {
+    scpi_set_error(-113, "Undefined header");
+  }
+}
+
+/*
+ * CALibration<n>:VSET|ISET|VSENse <gain>,<offset>     (and ? queries)
+ * CALibration<n>:ISENse <gain>,<offset>,<A per V prereg>
+ * CALibration<n>:PREReg <volts>                       (and ? query)
+ * CALibration<n>:DAC:VOLTage|CURRent <code>
+ * CALibration<n>:ADC:VOLTage?|CURRent?                (averaged raw code)
+ *
+ * Writes require calibration mode; coefficient and PREReg queries don't.
+ */
+static void handle_calibration_channel(channel_t channel, char* seg2, bool is_query, const char* arg,
+                                       struct scpi_out* out) {
+  char* seg3 = strchr(seg2, ':');
+  if (seg3 != NULL) {
+    *seg3++ = '\0';
+  }
+
+  if (keyword_is(seg2, "DAC", "DAC") || keyword_is(seg2, "ADC", "ADC")) {
+    bool is_dac = keyword_is(seg2, "DAC", "DAC");
+    bool current;
+    if (keyword_is(seg3, "VOLT", "VOLTAGE")) {
+      current = false;
+    } else if (keyword_is(seg3, "CURR", "CURRENT")) {
+      current = true;
+    } else {
+      scpi_set_error(-113, "Undefined header");
+      return;
+    }
+    if (is_dac == is_query) {
+      /* DAC is write-only, ADC is query-only */
+      scpi_set_error(-113, "Undefined header");
+      return;
+    }
+    if (!require_cal_mode()) {
+      return;
+    }
+    if (is_dac) {
+      char* end;
+      unsigned long code = strtoul(arg, &end, 10);
+      if (end == arg || *end != '\0' || code > 4095) {
+        scpi_set_error(-222, "Data out of range");
+        return;
+      }
+      if (channel_cal_write_dac(channel, current, (uint32_t)code) != 0) {
+        scpi_set_error(-200, "Execution error");
+      }
+    } else {
+      float average;
+      if (channel_cal_read_adc(channel, current, CAL_ADC_SAMPLES, &average) != 0) {
+        scpi_set_error(-200, "Execution error");
+        return;
+      }
+      scpi_format(out, "%.2f\n", (double)average);
+    }
+    return;
+  }
+
+  if (seg3 != NULL) {
+    scpi_set_error(-113, "Undefined header");
+    return;
+  }
+
+  if (keyword_is(seg2, "PRER", "PREREG")) {
+    if (is_query) {
+      scpi_format(out, "%.3f\n", (double)prereg_get_voltage(channel));
+      return;
+    }
+    char* end;
+    float voltage = strtof(arg, &end);
+    if (end == arg || *end != '\0') {
+      scpi_set_error(-109, "Missing or invalid parameter");
+      return;
+    }
+    if (!require_cal_mode()) {
+      return;
+    }
+    int ret = channel_cal_set_prereg(channel, voltage);
+    if (ret == -EINVAL) {
+      scpi_set_error(-222, "Data out of range");
+    } else if (ret != 0) {
+      scpi_set_error(-200, "Execution error");
+    }
+    return;
+  }
+
+  struct cal_channel cal = *cal_get(channel);
+  struct cal_line* line;
+  bool with_prereg = false;
+  if (keyword_is(seg2, "VSET", "VSET")) {
+    line = &cal.vset;
+  } else if (keyword_is(seg2, "ISET", "ISET")) {
+    line = &cal.iset;
+  } else if (keyword_is(seg2, "VSEN", "VSENSE")) {
+    line = &cal.vsense;
+  } else if (keyword_is(seg2, "ISEN", "ISENSE")) {
+    line = &cal.isense;
+    with_prereg = true;
+  } else {
+    scpi_set_error(-113, "Undefined header");
+    return;
+  }
+
+  if (is_query) {
+    if (with_prereg) {
+      scpi_format(out, "%.7g,%.7g,%.7g\n", (double)line->gain, (double)line->offset, (double)cal.isense_prereg);
+    } else {
+      scpi_format(out, "%.7g,%.7g\n", (double)line->gain, (double)line->offset);
+    }
+    return;
+  }
+
+  float values[3];
+  if (!parse_floats(arg, values, with_prereg ? 3 : 2)) {
+    scpi_set_error(-109, "Missing or invalid parameter");
+    return;
+  }
+  if (!require_cal_mode()) {
+    return;
+  }
+  line->gain = values[0];
+  line->offset = values[1];
+  if (with_prereg) {
+    cal.isense_prereg = values[2];
+  }
+  if (cal_set(channel, &cal) != 0) {
+    scpi_set_error(-222, "Data out of range");
+  }
+}
+
+static void handle_calibration(const char* index_suffix, char* seg2, bool is_query, const char* arg,
+                               struct scpi_out* out) {
+  if (*index_suffix == '\0') {
+    handle_calibration_global(seg2, is_query, arg, out);
+    return;
+  }
+
+  channel_t channel;
+  if (!parse_channel_index(index_suffix, &channel)) {
+    scpi_set_error(-109, "Missing or invalid channel index");
+    return;
+  }
+  handle_calibration_channel(channel, seg2, is_query, arg, out);
 }
 
 void scpi_execute(const char* line, char* response, size_t response_cap, size_t* response_len) {
@@ -362,6 +593,12 @@ void scpi_execute(const char* line, char* response, size_t response_cap, size_t*
       scpi_set_error(-113, "Undefined header");
     } else {
       handle_measure(rest, seg2, &out);
+    }
+  } else if (match_keyword(seg1, "CAL", "CALIBRATION", &rest)) {
+    if (seg2 == NULL) {
+      scpi_set_error(-113, "Undefined header");
+    } else {
+      handle_calibration(rest, seg2, is_query, arg, &out);
     }
   } else if (match_keyword(seg1, "SYST", "SYSTEM", &rest)) {
     ARG_UNUSED(rest);

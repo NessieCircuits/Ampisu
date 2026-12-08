@@ -5,6 +5,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/logging/log.h>
 
+#include "cal.h"
 #include "ldo_control.h"
 #include "prereg.h"
 #include "measurement.h"
@@ -128,14 +129,26 @@ int main(void) {
   gpio_pin_set_dt(&switch_power, 1);
   LOG_INF("Main power enabled");
 
+  k_msleep(250);
+
   leds_init();
 
   /* Enable both flyback channels */
   gpio_pin_set_dt(&switch_channel0, 1);
+
+  k_msleep(250);
+
   gpio_pin_set_dt(&switch_channel1, 1);
 
+  k_msleep(250);
+
   LOG_INF("Flyback channels enabled");
-  k_msleep(1000);
+
+  /* Load calibration before any DAC/ADC conversion; falls back to nominal */
+  ret = cal_init();
+  if (ret) {
+    LOG_WRN("Calibration storage unavailable (err %d)", ret);
+  }
 
   /* Initialize measurement module */
   ret = measurement_init();
