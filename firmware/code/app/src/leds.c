@@ -91,7 +91,8 @@ int leds_init(void) {
 
     if (!device_is_ready(lp50xx_dev)) {
       printk("LED controller %s is not ready", lp50xx_dev->name);
-      return 0;
+      return -ENODEV;
     }
   }
+  return 0;
 }

@@ -177,7 +177,7 @@ int cal_init(void) {
 
   cal_reset();
 
-  ret = flash_area_open(FIXED_PARTITION_ID(storage_partition), &fa);
+  ret = flash_area_open(PARTITION_ID(storage_partition), &fa);
   if (ret) {
     LOG_ERR("Calibration storage unavailable (err %d), using nominal values", ret);
     return ret;
@@ -219,7 +219,7 @@ int cal_save(uint32_t timestamp) {
   memcpy(record->channel, active, sizeof(active));
   record->crc = record_crc(record);
 
-  ret = flash_area_open(FIXED_PARTITION_ID(storage_partition), &fa);
+  ret = flash_area_open(PARTITION_ID(storage_partition), &fa);
   if (ret) {
     return ret;
   }

@@ -109,7 +109,7 @@ static int sfunc_request_handler(struct usbd_class_data* c_data, struct net_buf*
   return 0;
 }
 
-static void* sfunc_get_desc(struct usbd_class_data* const c_data, const enum usbd_speed speed) {
+static const void* sfunc_get_desc(struct usbd_class_data* const c_data, const enum usbd_speed speed) {
   struct sfunc_data* data = usbd_class_get_private(c_data);
 
   if (speed == USBD_SPEED_HS) {
