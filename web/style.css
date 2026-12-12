@@ -428,6 +428,82 @@ h1 {
     align-items: center;
 }
 
+/* Power-on state panel: header row with toggle; the body (nested cards
+   mirroring the channel/aux layout above) expands when enabled */
+.pon-panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-panel);
+    border-radius: 12px;
+    padding: 25px;
+    margin-top: 20px;
+    box-shadow: var(--shadow-panel);
+    transition: all 0.3s ease;
+}
+
+.pon-subtitle {
+    font-size: 0.9em;
+    color: var(--text-tertiary);
+    margin-top: 4px;
+}
+
+.pon-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.3s ease;
+}
+
+.pon-panel.active .pon-body {
+    grid-template-rows: 1fr;
+}
+
+.pon-body-inner {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.pon-channels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 15px;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 2px solid var(--border-panel);
+}
+
+.pon-card {
+    background: var(--bg-reading);
+    border: 1px solid var(--border-panel);
+    border-radius: 10px;
+    padding: 18px;
+}
+
+.pon-card .input-group:last-child {
+    margin-bottom: 0;
+}
+
+.pon-card.aux-content {
+    margin-top: 15px;
+}
+
+.pon-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.pon-card-title {
+    font-size: 1.1em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.pon-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 15px;
+}
+
 /* Toggle Switch */
 .toggle-switch {
     position: relative;

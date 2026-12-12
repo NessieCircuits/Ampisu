@@ -47,6 +47,12 @@ psu = Ampisu(port="/dev/ttyACM2")  # or "COM5" on Windows
   Each has `.voltage`, `.current_limit`, `.enabled` (read/write properties)
   and `.measure_voltage()`, `.measure_current()`.
 - `psu.aux.enabled` - the auxiliary DC/DC output (on/off only).
+- `psu.power_on_state` - what the device does at power-up, a `PowerOnState`
+  (read/write). If `enabled`, the channels power up with the stored
+  setpoints and each output (and aux) switched on or off as stored, so the
+  device can run standalone on a USB-C supply; on sources advertising less
+  than 1.5 A the setpoints are loaded but outputs stay off. For example:
+  `psu.power_on_state = PowerOnState(True, (ChannelPowerOnState(3.3, 0.2, True), ChannelPowerOnState(5.0, 0.1, False)), False)`
 - `psu.idn()`, `psu.reset()`, `psu.clear()`, `psu.last_error()`.
 - `psu.close()`, or use `psu` as a context manager.
 

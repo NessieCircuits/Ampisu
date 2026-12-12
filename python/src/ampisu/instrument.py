@@ -11,6 +11,7 @@ from serial.tools import list_ports
 from .channel import AuxOutput, Channel
 from .discovery import discover_port
 from .exceptions import AmpisuCommandError, AmpisuTimeoutError
+from .power_on import PowerOnState
 
 
 class Ampisu:
@@ -74,6 +75,22 @@ class Ampisu:
     def reset(self) -> None:
         """Reset the instrument: disable both channels and aux, clear setpoints."""
         self._write("*RST")
+
+    @property
+    def power_on_state(self) -> PowerOnState:
+        """What the device does at power-up (stored in flash).
+
+        If enabled, the channels power up with the stored setpoints and
+        switched on or off as stored, so the device can run standalone on a
+        USB-C supply. On
+        sources advertising less than 1.5 A, the setpoints are loaded but
+        outputs stay off.
+        """
+        return PowerOnState.parse(self._query_line("SYST:PON?"))
+
+    @power_on_state.setter
+    def power_on_state(self, state: PowerOnState) -> None:
+        self._write(state.to_command())
 
     def clear(self) -> None:
         """Clear the instrument's error queue."""

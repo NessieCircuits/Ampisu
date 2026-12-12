@@ -137,6 +137,88 @@
             </div>
         </div>
 
+        <!-- Power-on state: setpoints applied when the device powers up -->
+        <div class="pon-panel" id="pon-panel">
+            <div class="aux-content">
+                <div>
+                    <div class="aux-header">Power-on State</div>
+                    <div class="pon-subtitle" id="pon-subtitle">Connect to see the power-on state</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="ponToggle" onchange="savePowerOnState()" disabled>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <div class="pon-body">
+                <div class="pon-body-inner">
+                    <div class="pon-channels">
+                        <div class="pon-card">
+                            <div class="pon-card-header">
+                                <div class="pon-card-title">Channel 1</div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="ponCh1Toggle" onchange="savePowerOnState()" disabled>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label" for="pon-ch1-voltage">Voltage</label>
+                                <div class="input-wrapper">
+                                    <input type="number" id="pon-ch1-voltage" class="input-field" min="0" max="7.5"
+                                        step="0.1" value="0.0" onchange="savePowerOnState()" disabled>
+                                    <span class="input-unit">V</span>
+                                </div>
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label" for="pon-ch1-current">Current Limit</label>
+                                <div class="input-wrapper">
+                                    <input type="number" id="pon-ch1-current" class="input-field" min="0" max="500"
+                                        step="1" value="0" onchange="savePowerOnState()" disabled>
+                                    <span class="input-unit">mA</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pon-card">
+                            <div class="pon-card-header">
+                                <div class="pon-card-title">Channel 2</div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="ponCh2Toggle" onchange="savePowerOnState()" disabled>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label" for="pon-ch2-voltage">Voltage</label>
+                                <div class="input-wrapper">
+                                    <input type="number" id="pon-ch2-voltage" class="input-field" min="0" max="7.5"
+                                        step="0.1" value="0.0" onchange="savePowerOnState()" disabled>
+                                    <span class="input-unit">V</span>
+                                </div>
+                            </div>
+                            <div class="input-group">
+                                <label class="input-label" for="pon-ch2-current">Current Limit</label>
+                                <div class="input-wrapper">
+                                    <input type="number" id="pon-ch2-current" class="input-field" min="0" max="500"
+                                        step="1" value="0" onchange="savePowerOnState()" disabled>
+                                    <span class="input-unit">mA</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pon-card aux-content">
+                        <div class="pon-card-title">Auxiliary Channel +3V3</div>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="ponAuxToggle" onchange="savePowerOnState()" disabled>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="pon-footer">
+                        <button class="btn btn-primary" id="pon-copy" onclick="copyPowerOnFromOutputs()" disabled>
+                            Copy current settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Log Panel (hidden by default, shown with ?debug=true) -->
         <div class="log-panel" id="logPanel" style="display: none;">
             <div class="log-header">Activity Log</div>
@@ -368,10 +450,16 @@
                 };
 
                 return sendCommand('*IDN?', true, true);
-            }).then(idn => {
+            }).then(async idn => {
                 updateConnectionStatus(true);
                 enableControls(true);
                 log(`Connected: ${idn}`, 'success');
+                try {
+                    await loadSetpoints();
+                    await refreshPowerOnState();
+                } catch (error) {
+                    log(`Could not read setpoints/power-on state: ${error.message}`, 'error');
+                }
                 startPolling();
             }).catch(error => {
                 log(`Connection failed: ${error}`, 'error');
@@ -403,6 +491,8 @@
             // Reset toggle switches to disabled state
             document.getElementById('ch1Toggle').checked = false;
             document.getElementById('ch2Toggle').checked = false;
+            ponState = null;
+            renderPowerOnState();
             log('Disconnected', 'info');
         }
 
@@ -519,7 +609,8 @@
             const controls = [
                 'ch1-voltage', 'ch1-current', 'ch1-apply', 'ch1Toggle',
                 'ch2-voltage', 'ch2-current', 'ch2-apply', 'ch2Toggle',
-                'auxToggle'
+                'auxToggle', 'ponToggle', 'ponCh1Toggle', 'ponCh2Toggle', 'ponAuxToggle', 'pon-copy',
+                'pon-ch1-voltage', 'pon-ch1-current', 'pon-ch2-voltage', 'pon-ch2-current'
             ];
 
             controls.forEach(id => {
@@ -590,6 +681,122 @@
                 log(`Failed to toggle Aux: ${error.message}`, 'error');
                 // Revert toggle on error
                 document.getElementById('auxToggle').checked = !enabled;
+            }
+        }
+
+        // Power-on state
+        let ponState = null;   // parsed SYST:PON? reply, or null if unknown
+
+        // Read the device's setpoints into the channel input fields
+        async function loadSetpoints() {
+            const [v1, i1, v2, i2] = await Promise.all([
+                queryFloat('SOUR1:VOLT?', true),
+                queryFloat('SOUR1:CURR?', true),
+                queryFloat('SOUR2:VOLT?', true),
+                queryFloat('SOUR2:CURR?', true),
+            ]);
+            document.getElementById('ch1-voltage').value = v1.toFixed(2);
+            document.getElementById('ch1-current').value = Math.round(i1 * 1000);
+            document.getElementById('ch2-voltage').value = v2.toFixed(2);
+            document.getElementById('ch2-current').value = Math.round(i2 * 1000);
+        }
+
+        async function refreshPowerOnState() {
+            const f = (await sendCommand('SYST:PON?', true, true)).split(',');
+            ponState = {
+                enabled: f[0] === '1',
+                v1: parseFloat(f[1]), i1: parseFloat(f[2]), en1: f[3] === '1',
+                v2: parseFloat(f[4]), i2: parseFloat(f[5]), en2: f[6] === '1',
+                auxEn: f[7] === '1',
+            };
+            renderPowerOnState();
+        }
+
+        function setPowerOnFields(state) {
+            document.getElementById('ponToggle').checked = state.enabled;
+            document.getElementById('pon-ch1-voltage').value = state.v1.toFixed(2);
+            document.getElementById('pon-ch1-current').value = Math.round(state.i1 * 1000);
+            document.getElementById('pon-ch2-voltage').value = state.v2.toFixed(2);
+            document.getElementById('pon-ch2-current').value = Math.round(state.i2 * 1000);
+            document.getElementById('ponCh1Toggle').checked = state.en1;
+            document.getElementById('ponCh2Toggle').checked = state.en2;
+            document.getElementById('ponAuxToggle').checked = state.auxEn;
+        }
+
+        function renderPowerOnState(note = null) {
+            const panel = document.getElementById('pon-panel');
+            const subtitle = document.getElementById('pon-subtitle');
+            if (!ponState) {
+                panel.classList.remove('active');
+                document.getElementById('ponToggle').checked = false;
+                subtitle.textContent = 'Connect to see the power-on state';
+                return;
+            }
+            setPowerOnFields(ponState);
+            panel.classList.toggle('active', ponState.enabled);
+            subtitle.textContent = note ?? (ponState.enabled
+                ? 'Applied at power-up'
+                : 'Outputs stay off at power-up');
+        }
+
+        // Clamp a number field to its range; NaN (empty field) falls back
+        function readField(id, fallback) {
+            const el = document.getElementById(id);
+            const value = parseFloat(el.value);
+            if (isNaN(value)) return fallback;
+            return Math.min(Math.max(value, parseFloat(el.min)), parseFloat(el.max));
+        }
+
+        // Check SYST:ERR? after a set command; throws with the device's message
+        async function checkDeviceError() {
+            const reply = await sendCommand('SYST:ERR?', true, true);
+            if (!reply.startsWith('0,')) throw new Error(reply);
+        }
+
+        // Store whatever the power-on controls show (called on every change)
+        async function savePowerOnState() {
+            if (!ponState) return;
+            const next = {
+                enabled: document.getElementById('ponToggle').checked,
+                v1: readField('pon-ch1-voltage', ponState.v1),
+                i1: readField('pon-ch1-current', ponState.i1 * 1000) / 1000,
+                v2: readField('pon-ch2-voltage', ponState.v2),
+                i2: readField('pon-ch2-current', ponState.i2 * 1000) / 1000,
+                en1: document.getElementById('ponCh1Toggle').checked,
+                en2: document.getElementById('ponCh2Toggle').checked,
+                auxEn: document.getElementById('ponAuxToggle').checked,
+            };
+            const b = x => (x ? 1 : 0);
+            try {
+                await writeCommand(`SYST:PON ${b(next.enabled)},` +
+                                   `${next.v1.toFixed(3)},${next.i1.toFixed(3)},${b(next.en1)},` +
+                                   `${next.v2.toFixed(3)},${next.i2.toFixed(3)},${b(next.en2)},${b(next.auxEn)}`);
+                await checkDeviceError();
+                await refreshPowerOnState();
+                log('Power-on state saved', 'success');
+            } catch (error) {
+                log(`Failed to save power-on state: ${error.message}`, 'error');
+                renderPowerOnState('Saving failed - showing the stored state');
+            }
+        }
+
+        // Copy the channels' current setpoints and output states into the power-on state
+        async function copyPowerOnFromOutputs() {
+            try {
+                const [v1, i1, en1, v2, i2, en2, auxEn] = await Promise.all([
+                    queryFloat('SOUR1:VOLT?', true),
+                    queryFloat('SOUR1:CURR?', true),
+                    queryBool('OUTP1?', true),
+                    queryFloat('SOUR2:VOLT?', true),
+                    queryFloat('SOUR2:CURR?', true),
+                    queryBool('OUTP2?', true),
+                    queryBool('OUTP:AUX?', true),
+                ]);
+                setPowerOnFields({ enabled: document.getElementById('ponToggle').checked,
+                                   v1, i1, en1, v2, i2, en2, auxEn });
+                await savePowerOnState();
+            } catch (error) {
+                log(`Failed to copy current settings: ${error.message}`, 'error');
             }
         }
 
