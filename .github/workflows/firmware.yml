@@ -1,0 +1,76 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - "web/**" # the web UI is embedded in the firmware image
+      - ".github/workflows/firmware.yml"
+  pull_request:
+    paths:
+      - "firmware/**"
+      - "web/**"
+      - ".github/workflows/firmware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    env:
+      ZEPHYR_TOOLCHAIN_VARIANT: zephyr
+      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/zephyr-sdk
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build gperf
+
+      - name: Initialize west workspace
+        run: |
+          pip install west
+          west init -l code
+          west update --narrow -o=--depth=1
+          pip install -r zephyr/scripts/requirements-base.txt
+
+      # The SDK version is pinned by Zephyr (zephyr/SDK_VERSION)
+      - name: Cache Zephyr SDK
+        id: sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.ZEPHYR_SDK_INSTALL_DIR }}
+          key: zephyr-sdk-${{ hashFiles('firmware/zephyr/SDK_VERSION') }}-arm
+
+      - name: Install Zephyr SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: west sdk install -t arm-zephyr-eabi -H -d "$ZEPHYR_SDK_INSTALL_DIR"
+
+      - name: Build
+        run: west build -b rpi_pico code/app
+
+      - name: Collect images
+        run: |
+          mkdir -p out
+          cp build/zephyr/zephyr.uf2 out/ampisu.uf2
+          cp build/zephyr/zephyr.hex out/ampisu.hex
+          echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ampisu-firmware-${{ env.SHORT_SHA }}
+          path: |
+            firmware/out/ampisu.uf2
+            firmware/out/ampisu.hex
+          if-no-files-found: error
