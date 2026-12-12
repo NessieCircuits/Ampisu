@@ -206,20 +206,36 @@
 };
 
 /*
- * Reserve the last 64 KiB of the 2 MiB flash for persistent settings
- * (calibration data). Firmware updates only erase the sectors they write,
- * so calibration survives reflashing; a full chip erase wipes it.
+ * The last 64 KiB of the 2 MiB flash hold persistent data. Firmware updates
+ * only erase the sectors they write, so it survives reflashing; a full chip
+ * erase wipes it.
+ *   cal_partition      8 KiB  NVS, factory calibration (cal.c)
+ *   storage_partition 56 KiB  NVS via Zephyr settings, user settings such
+ *                             as the power-on state (pon.c)
+ * Separate partitions, so nothing done to user settings can touch the
+ * calibration.
  */
+/ {
+	chosen {
+		zephyr,settings-partition = &storage_partition;
+	};
+};
+
 &code_partition {
 	reg = <0x100 (DT_SIZE_M(2) - 0x100 - DT_SIZE_K(64))>;
 };
 
 &flash0 {
 	partitions {
-		storage_partition: partition@1f0000 {
+		cal_partition: partition@1f0000 {
+			compatible = "zephyr,mapped-partition";
+			label = "calibration";
+			reg = <0x1f0000 DT_SIZE_K(8)>;
+		};
+		storage_partition: partition@1f2000 {
 			compatible = "zephyr,mapped-partition";
 			label = "storage";
-			reg = <0x1f0000 DT_SIZE_K(64)>;
+			reg = <0x1f2000 DT_SIZE_K(56)>;
 		};
 	};
 };

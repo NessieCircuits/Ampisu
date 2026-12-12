@@ -17,6 +17,7 @@
 #include "channel.h"
 #include "channel_manager.h"
 #include "cal.h"
+#include "pon.h"
 #include "prereg.h"
 
 LOG_MODULE_REGISTER(scpi, CONFIG_APP_LOG_LEVEL);
@@ -294,8 +295,60 @@ static void handle_measure(const char* index_suffix, const char* seg2, struct sc
   }
 }
 
-static void handle_system(const char* seg2, bool is_query, struct scpi_out* out) {
+static bool parse_floats(const char* arg, float* values, int n);
+
+/*
+ * SYSTem:PON?    "<on>,<v1>,<i1>,<on1>,<v2>,<i2>,<on2>,<aux>"
+ * SYSTem:PON <on>,<v1>,<i1>,<on1>,<v2>,<i2>,<on2>,<aux>    Store the power-on state
+ */
+static void handle_power_on(const char* rest, bool is_query, const char* arg, struct scpi_out* out) {
+  struct pon_state state;
+
+  if (*rest != '\0') {
+    scpi_set_error(-113, "Undefined header");
+  } else if (is_query) {
+    pon_get(&state);
+    scpi_format(out, "%d,%.3f,%.3f,%d,%.3f,%.3f,%d,%d\n", state.enabled ? 1 : 0,
+                (double)state.channel[CHANNEL_A].voltage, (double)state.channel[CHANNEL_A].current,
+                state.channel[CHANNEL_A].enabled ? 1 : 0, (double)state.channel[CHANNEL_B].voltage,
+                (double)state.channel[CHANNEL_B].current, state.channel[CHANNEL_B].enabled ? 1 : 0,
+                state.aux_enabled ? 1 : 0);
+  } else {
+    float v[8];
+    static const int flags[] = {0, 3, 6, 7}; /* on, on1, on2, aux: must be 0 or 1 */
+
+    if (!parse_floats(arg, v, ARRAY_SIZE(v))) {
+      scpi_set_error(-109, "Missing parameter");
+      return;
+    }
+    for (int i = 0; i < ARRAY_SIZE(flags); i++) {
+      if (v[flags[i]] != 0.0f && v[flags[i]] != 1.0f) {
+        scpi_set_error(-222, "Data out of range");
+        return;
+      }
+    }
+    state = (struct pon_state){
+        .enabled = v[0] != 0.0f,
+        .channel = {{.voltage = v[1], .current = v[2], .enabled = v[3] != 0.0f},
+                    {.voltage = v[4], .current = v[5], .enabled = v[6] != 0.0f}},
+        .aux_enabled = v[7] != 0.0f,
+    };
+    int ret = pon_set(&state);
+    if (ret == -EINVAL) {
+      scpi_set_error(-222, "Data out of range");
+    } else if (ret != 0) {
+      scpi_set_error(-200, "Execution error");
+    }
+  }
+}
+
+static void handle_system(const char* seg2, bool is_query, const char* arg, struct scpi_out* out) {
   const char* ignored;
+  const char* rest;
+  if (match_keyword(seg2, "PON", "PON", &rest)) {
+    handle_power_on(rest, is_query, arg, out);
+    return;
+  }
   if (!is_query || !match_keyword(seg2, "ERR", "ERROR", &ignored)) {
     scpi_set_error(-113, "Undefined header");
     return;
@@ -605,7 +658,7 @@ void scpi_execute(const char* line, char* response, size_t response_cap, size_t*
     if (seg2 == NULL) {
       scpi_set_error(-113, "Undefined header");
     } else {
-      handle_system(seg2, is_query, &out);
+      handle_system(seg2, is_query, arg, &out);
     }
   } else {
     scpi_set_error(-113, "Undefined header");

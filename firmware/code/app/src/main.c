@@ -6,6 +6,7 @@
 #include <zephyr/logging/log.h>
 
 #include "cal.h"
+#include "pon.h"
 #include "ldo_control.h"
 #include "prereg.h"
 #include "measurement.h"
@@ -52,6 +53,14 @@ static const struct gpio_dt_spec debug_pin = GPIO_DT_SPEC_GET_OR(DT_NODELABEL(de
  */
 #define CC_THRESHOLD_1A5_V 0.66f
 #define CC_THRESHOLD_3A_V 1.23f
+
+/*
+ * Restore saved output states at power-on only if the host advertises at
+ * least this much current; below it (default USB / USB-A), the setpoints are
+ * restored but outputs stay off, to avoid a brownout/reset loop on a weak
+ * source with a heavy load.
+ */
+#define PON_MIN_CC_V CC_THRESHOLD_1A5_V
 
 static const char* classify_usb_source(float cc_voltage) {
   if (cc_voltage < CC_THRESHOLD_1A5_V) {
@@ -109,9 +118,10 @@ int main(void) {
 
   /* Read the USB-C CC tap voltage and classify the host's current advertisement */
   float cc_tap_voltage;
+  float cc_voltage = 0.0f; /* stays 0 (default USB) if CC can't be read */
   ret = rp_adc_read_voltage(&cc_tap_voltage);
   if (ret == ADC_SUCCESS) {
-    float cc_voltage = cc_tap_voltage * CC_DIVIDER_SCALE;
+    cc_voltage = cc_tap_voltage * CC_DIVIDER_SCALE;
     LOG_INF("CC voltage: %.3f V -> %s", (double)cc_voltage, classify_usb_source(cc_voltage));
   } else if (ret == ADC_ERROR_NO_VALID) {
     /* Neither CC line is pulled up: no CC at all, e.g. USB-A */
@@ -176,6 +186,25 @@ int main(void) {
   if (ret) {
     LOG_ERR("Failed to initialize channel manager (err %d)", ret);
     return -1;
+  }
+
+  /* Apply the power-on state (setpoints, outputs on, aux) if enabled */
+  ret = pon_init();
+  if (ret == 0) {
+    struct pon_state pon;
+
+    pon_get(&pon);
+    if (pon.enabled) {
+      bool allow_enable = cc_voltage >= PON_MIN_CC_V;
+
+      if (!allow_enable) {
+        LOG_WRN("Power source advertises < 1.5 A: restoring setpoints with outputs off");
+      }
+      ret = pon_apply(allow_enable);
+      if (ret) {
+        LOG_ERR("Applying power-on state failed (err %d)", ret);
+      }
+    }
   }
 
   /* Initialize the SCPI control interface (own USB CDC-ACM instance) */

@@ -30,6 +30,11 @@
  *   MEASure<n>:VOLTage?        Query channel <n> measured voltage
  *   MEASure<n>:CURRent?        Query channel <n> measured current
  *   SYSTem:ERRor?              Pop the last error (or "0,\"No error\"")
+ *   SYSTem:PON?                Power-on state: "<on>,<v1>,<i1>,<on1>,<v2>,<i2>,<on2>,<aux>"
+ *   SYSTem:PON <on>,<v1>,<i1>,<on1>,<v2>,<i2>,<on2>,<aux>
+ *                              Store the power-on state; with <on> 1, channel <n>
+ *                              powers up at <vn>/<in> and switched on if <onn> 1,
+ *                              aux on if <aux> 1
  *
  * Both the long form and the standard SCPI short form (e.g. VOLT for
  * VOLTage) are accepted, case-insensitively.
